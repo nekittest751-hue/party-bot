@@ -605,8 +605,10 @@ async def create_dm_message(dm_id: int, data: MessageInput, user: User = Depends
     dm = require_dm(session, dm_id, user.id)
     if not data.content.strip() and not data.attachments:
         raise HTTPException(status_code=400, detail="Message is empty")
-    if data.reply_to_id and not session.get(DMMessage, data.reply_to_id):
-        raise HTTPException(status_code=404, detail="Reply target not found")
+    if data.reply_to_id:
+        parent = session.get(DMMessage, data.reply_to_id)
+        if not parent or parent.dm_id != dm_id:
+            raise HTTPException(status_code=404, detail="Reply target not found")
     message = DMMessage(dm_id=dm_id, user_id=user.id, content=data.content.strip(), reply_to_id=data.reply_to_id)
     session.add(message)
     session.commit()
@@ -631,7 +633,7 @@ def edit_dm_message(dm_id: int, message_id: int, data: MessageEdit, user: User =
     session.add(message)
     session.commit()
     session.refresh(message)
-    payload = {"event": "dm_message_updated", "dm_id": dm_id, "message": serialize_message(session, message, user, True)}
+    payload = {"event": "dm_message_updated", "dm_id": dm_id, "message": serialize_message(session, message, session.get(User, message.user_id), True)}
     dm = session.get(DM, dm_id)
     await hub.broadcast({dm.user1_id, dm.user2_id}, payload)
     return payload["message"]
@@ -781,8 +783,10 @@ async def create_channel_message(channel_id: int, data: MessageInput, user: User
         raise HTTPException(status_code=400, detail="Cannot post in a voice channel")
     if not data.content.strip() and not data.attachments:
         raise HTTPException(status_code=400, detail="Message is empty")
-    if data.reply_to_id and not session.get(Message, data.reply_to_id):
-        raise HTTPException(status_code=404, detail="Reply target not found")
+    if data.reply_to_id:
+        parent = session.get(Message, data.reply_to_id)
+        if not parent or parent.channel_id != channel_id:
+            raise HTTPException(status_code=404, detail="Reply target not found")
     message = Message(channel_id=channel_id, user_id=user.id, content=data.content.strip(), reply_to_id=data.reply_to_id)
     session.add(message)
     session.commit()
@@ -807,7 +811,7 @@ async def edit_channel_message(channel_id: int, message_id: int, data: MessageEd
     session.add(message)
     session.commit()
     session.refresh(message)
-    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, user)}
+    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, session.get(User, message.user_id))}
     await broadcast_channel(session, channel, payload)
     return payload["message"]
 
