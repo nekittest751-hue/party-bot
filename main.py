@@ -218,7 +218,7 @@ def file_payload(file: Attachment) -> dict:
     }
 
 
-def serialize_message(session: Session, message, author: User, is_dm: bool = False) -> dict:
+def serialize_message(session: Session, message, author: User, is_dm: bool = False, viewer_id: Optional[int] = None) -> dict:
     if is_dm:
         attachments = session.exec(select(Attachment).where(Attachment.dm_message_id == message.id)).all()
         reaction_rows = session.exec(select(DMReaction).where(DMReaction.dm_message_id == message.id)).all()
@@ -252,7 +252,7 @@ def serialize_message(session: Session, message, author: User, is_dm: bool = Fal
         "reply": reply,
         "attachments": [file_payload(item) for item in attachments],
         "reactions": [
-            {"emoji": emoji, "count": len(ids), "me": author.id in ids}
+            {"emoji": emoji, "count": len(ids), "me": viewer_id is not None and viewer_id in ids}
             for emoji, ids in grouped.items()
         ],
     }
@@ -597,7 +597,7 @@ def create_dm(friend_id: int, user: User = Depends(current_user), session: Sessi
 def get_dm_messages(dm_id: int, limit: int = 75, user: User = Depends(current_user), session: Session = Depends(get_session)):
     require_dm(session, dm_id, user.id)
     rows = session.exec(select(DMMessage).where(DMMessage.dm_id == dm_id).order_by(DMMessage.id.desc()).limit(max(1, min(limit, 100)))).all()
-    return [serialize_message(session, row, session.get(User, row.user_id), True) for row in reversed(rows)]
+    return [serialize_message(session, row, session.get(User, row.user_id), True, user.id) for row in reversed(rows)]
 
 
 @app.post("/dm/{dm_id}/messages")
@@ -615,7 +615,7 @@ async def create_dm_message(dm_id: int, data: MessageInput, user: User = Depends
     session.refresh(message)
     add_attachments(session, data.attachments, dm_message_id=message.id)
     session.commit()
-    payload = {"event": "new_dm_message", "dm_id": dm_id, "message": serialize_message(session, message, session.get(User, message.user_id), True)}
+    payload = {"event": "new_dm_message", "dm_id": dm_id, "message": serialize_message(session, message, session.get(User, message.user_id), True, user.id)}
     await hub.broadcast({dm.user1_id, dm.user2_id}, payload)
     return payload["message"]
 
@@ -773,7 +773,7 @@ def get_channel_messages(channel_id: int, limit: int = 75, before_id: Optional[i
     if before_id:
         query = query.where(Message.id < before_id)
     rows = session.exec(query.order_by(Message.id.desc()).limit(max(1, min(limit, 100)))).all()
-    return [serialize_message(session, row, session.get(User, row.user_id)) for row in reversed(rows)]
+    return [serialize_message(session, row, session.get(User, row.user_id), False, user.id) for row in reversed(rows)]
 
 
 @app.post("/channels/{channel_id}/messages")
@@ -793,7 +793,7 @@ async def create_channel_message(channel_id: int, data: MessageInput, user: User
     session.refresh(message)
     add_attachments(session, data.attachments, message_id=message.id)
     session.commit()
-    payload = {"event": "new_message", "channel_id": channel_id, "message": serialize_message(session, message, user)}
+    payload = {"event": "new_message", "channel_id": channel_id, "message": serialize_message(session, message, user, False, user.id)}
     await broadcast_channel(session, channel, payload)
     return payload["message"]
 
@@ -811,7 +811,7 @@ async def edit_channel_message(channel_id: int, message_id: int, data: MessageEd
     session.add(message)
     session.commit()
     session.refresh(message)
-    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, session.get(User, message.user_id))}
+    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, session.get(User, message.user_id), False, user.id)}
     await broadcast_channel(session, channel, payload)
     return payload["message"]
 
@@ -880,7 +880,7 @@ async def pin_channel_message(channel_id: int, message_id: int, user: User = Dep
 def get_pins(channel_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
     require_channel(session, channel_id, user.id)
     rows = session.exec(select(Message).where(Message.channel_id == channel_id, Message.pinned == True).order_by(Message.id.desc()).limit(100)).all()
-    return [serialize_message(session, row, session.get(User, row.user_id)) for row in rows]
+    return [serialize_message(session, row, session.get(User, row.user_id), False, user.id) for row in rows]
 
 
 @app.get("/servers/{server_id}/search")
@@ -894,7 +894,7 @@ def search_messages(server_id: int, q: str, limit: int = 40, user: User = Depend
     if not channel_ids:
         return []
     rows = session.exec(select(Message).where(Message.channel_id.in_(channel_ids), func.lower(Message.content).contains(query.lower())).order_by(Message.id.desc()).limit(max(1, min(limit, 100)))).all()
-    return [{"channel_id": row.channel_id, "channel_name": next((c.name for c in channels if c.id == row.channel_id), ""), "message": serialize_message(session, row, session.get(User, row.user_id))} for row in rows]
+    return [{"channel_id": row.channel_id, "channel_name": next((c.name for c in channels if c.id == row.channel_id), ""), "message": serialize_message(session, row, session.get(User, row.user_id), False, user.id)} for row in rows]
 
 
 @app.post("/servers/{server_id}/invites")
