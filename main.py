@@ -645,6 +645,9 @@ async def delete_dm_message(dm_id: int, message_id: int, user: User = Depends(cu
         raise HTTPException(status_code=404, detail="Message not found")
     if message.user_id != user.id:
         raise HTTPException(status_code=403, detail="You can only delete your own messages")
+    for child in session.exec(select(DMMessage).where(DMMessage.reply_to_id == message_id)).all():
+        child.reply_to_id = None
+        session.add(child)
     for attachment in session.exec(select(Attachment).where(Attachment.dm_message_id == message_id)).all():
         session.delete(attachment)
     for reaction in session.exec(select(DMReaction).where(DMReaction.dm_message_id == message_id)).all():
@@ -818,6 +821,9 @@ async def delete_channel_message(channel_id: int, message_id: int, user: User = 
     is_owner = session.get(Server, channel.server_id).owner_id == user.id
     if message.user_id != user.id and not is_owner:
         raise HTTPException(status_code=403, detail="You cannot delete this message")
+    for child in session.exec(select(Message).where(Message.reply_to_id == message_id)).all():
+        child.reply_to_id = None
+        session.add(child)
     for attachment in session.exec(select(Attachment).where(Attachment.message_id == message_id)).all():
         session.delete(attachment)
     for reaction in session.exec(select(MessageReaction).where(MessageReaction.message_id == message_id)).all():
@@ -842,7 +848,7 @@ async def react_channel_message(channel_id: int, message_id: int, data: Reaction
     else:
         session.add(MessageReaction(message_id=message_id, user_id=user.id, emoji=data.emoji))
     session.commit()
-    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, user)}
+    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, session.get(User, message.user_id))}
     await broadcast_channel(session, channel, payload)
     return payload["message"]
 
