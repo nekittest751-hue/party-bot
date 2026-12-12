@@ -230,7 +230,7 @@ async function reactMessage(id,emoji){try{await api(currentMessageUrl(id,"/react
 async function editMessage(id){let el=getMessageElement(id);if(!el)return;let value=prompt("Изменить сообщение:",el.querySelector(".message-text").textContent);if(value===null)return;if(!value.trim())return toast("Сообщение пустое");try{await api(currentMessageUrl(id),{method:"PATCH",body:JSON.stringify({content:value.trim()})});}catch(e){toast(e.message);}}
 async function deleteMessage(id){if(!confirm("Удалить это сообщение?"))return;try{await api(currentMessageUrl(id),{method:"DELETE"});}catch(e){toast(e.message);}}
 async function togglePin(id){if(currentDM)return toast("Закрепы доступны в серверных каналах");try{await api("/channels/"+currentChannel.id+"/messages/"+id+"/pin",{method:"POST"});}catch(e){toast(e.message);}}
-function jumpToMessage(id){let node=getMessageElement(id);if(node){node.scrollIntoView({behavior:"smooth",block:"center"});node.style.background="#7583ff22";setTimeout(()=>node.style.background="",1000);}}
+async function jumpToMessage(id){let node=getMessageElement(id);if(!node&&currentChannel){const channelId=currentChannel.id;try{const rows=await api("/channels/"+channelId+"/messages?before_id="+(Number(id)+1)+"&limit=75");if(!currentChannel||currentChannel.id!==channelId)return;$("messages").innerHTML="";rows.forEach(renderMessage);node=getMessageElement(id);}catch(e){toast(e.message);return;}}if(node){node.scrollIntoView({behavior:"smooth",block:"center"});node.style.background="#7583ff22";setTimeout(()=>node.style.background="",1000);}}
 async function openPins(){if(!currentChannel)return;try{let rows=await api("/channels/"+currentChannel.id+"/pins");$("pinsList").innerHTML=rows.map(m=>'<div class="pin-card" data-action="open-pin-message" data-id="'+m.id+'"><div class="result-meta">'+esc(displayName(m.user))+' · '+new Date(m.created_at).toLocaleString()+'</div><div class="result-content">'+esc(m.content||"Вложение")+'</div></div>').join("")||'<div class="empty-state">В этом канале пока нет закреплённых сообщений.</div>';openModal("pinsModal");}catch(e){toast(e.message);}}
 function openSearch(){if(!currentServer)return toast("Открой сервер, чтобы искать по сообщениям");$("searchQuery").value="";$("searchResults").innerHTML="";openModal("searchModal");$("searchQuery").focus();}
 async function runSearch(){if(!currentServer)return;let q=$("searchQuery").value.trim();if(q.length<2)return toast("Введи хотя бы 2 символа");try{let rows=await api("/servers/"+currentServer.id+"/search?q="+encodeURIComponent(q));$("searchResults").innerHTML=rows.map(row=>'<div class="result-card" data-action="open-search-result" data-channel="'+row.channel_id+'" data-id="'+row.message.id+'"><div class="result-meta">#'+esc(row.channel_name)+' · '+esc(displayName(row.message.user))+'</div><div class="result-content">'+esc(row.message.content||"Вложение")+'</div></div>').join("")||'<div class="empty-state">Ничего не найдено.</div>';}catch(e){toast(e.message);}}
@@ -349,8 +349,8 @@ document.addEventListener("click",async event=>{
   else if(action==="delete-message")deleteMessage(id);
   else if(action==="pin-message")togglePin(id);
   else if(action==="jump-message")jumpToMessage(id);
-  else if(action==="open-pin-message"){closeModal("pinsModal");jumpToMessage(id);}
-  else if(action==="open-search-result"){let ch=Number(button.dataset.channel);closeModal("searchModal");await selectChannel(ch);jumpToMessage(id);}
+  else if(action==="open-pin-message"){closeModal("pinsModal");await jumpToMessage(id);}
+  else if(action==="open-search-result"){let ch=Number(button.dataset.channel);closeModal("searchModal");await selectChannel(ch);await jumpToMessage(id);}
   else if(action==="mute")toggleMute();
   else if(action==="leave-voice")leaveVoice();
  }catch(e){toast(e.message);}
