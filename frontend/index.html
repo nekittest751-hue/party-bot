@@ -1,48 +1,858 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BazCord</title><link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#11131a">
+<title>BazCord — общайся по-своему</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#313338;color:#dbdee1;font:14px 'Noto Sans',sans-serif;height:100vh;overflow:hidden}button,input{font:inherit}button{cursor:pointer;border:0;border-radius:5px}.app{display:flex;height:100vh}.rail{width:70px;background:#1e1f22;padding:12px 10px;display:flex;flex-direction:column;gap:9px;align-items:center}.server{width:48px;height:48px;border-radius:50%;background:#313338;color:white;font-size:19px;font-weight:bold}.server:hover,.server.active{background:#5865f2;border-radius:16px}.side{width:235px;background:#2b2d31;display:flex;flex-direction:column}.brand,.top{height:50px;padding:14px 16px;font-weight:bold;border-bottom:1px solid #ffffff0d}.channels{flex:1;padding:12px 8px;overflow:auto}.cat{color:#949ba4;font-size:11px;font-weight:bold;padding:12px 7px}.channel{padding:9px;border-radius:5px;color:#949ba4;cursor:pointer}.channel:hover,.channel.active{background:#404249;color:white}.profile{padding:10px;background:#232428;display:flex;align-items:center;gap:9px}.avatar{width:34px;height:34px;border-radius:50%;background:#5865f2;display:grid;place-items:center;color:white;font-weight:bold;flex-shrink:0}.pname{font-weight:bold;color:white}.muted{color:#949ba4;font-size:12px}.main{flex:1;min-width:0;display:flex;flex-direction:column}.top{display:flex;gap:9px;align-items:center}.top button{margin-left:auto;background:#404249;color:white;padding:7px}.chat{flex:1;overflow:auto;padding:20px}.msg{display:flex;gap:12px;padding:8px;border-radius:5px}.msg:hover{background:#292b30}.msg .avatar{width:40px;height:40px}.body{min-width:0}.author{font-weight:bold;color:white}.time{font-size:11px;color:#949ba4;margin-left:8px}.content{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}.composer{padding:12px 18px 18px}.compose{display:flex;gap:8px;background:#383a40;padding:8px;border-radius:8px}.compose input{flex:1;min-width:0;background:none;border:0;outline:0;color:white}.compose button{background:none;color:#b5bac1;font-size:20px}.members{width:220px;background:#2b2d31;padding:15px;overflow:auto}.member{display:flex;gap:8px;align-items:center;padding:8px}.member .avatar{width:30px;height:30px}.overlay{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;padding:15px}.overlay.show{display:flex}.modal{background:#313338;padding:25px;border-radius:10px;width:390px;max-width:100%;position:relative}.modal h2{margin-top:0;color:white}.modal p{color:#949ba4}.modal input,.modal select{width:100%;padding:12px;margin:7px 0 15px;background:#1e1f22;color:white;border:1px solid #111;border-radius:5px}.primary{background:#5865f2;color:white;width:100%;padding:12px;font-weight:bold}.close{position:absolute;right:14px;top:10px;background:none;color:#aaa;font-size:23px}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111;padding:12px 18px;border-radius:7px;display:none}.welcome{margin-top:35vh;color:#949ba4}.welcome h2{color:white}@media(max-width:850px){.members{display:none}}@media(max-width:560px){.side{width:165px}.rail{width:58px}.members{display:none}.chat{padding:10px}}
-</style></head><body>
-<div class="app"><aside class="rail"><button class="server active" onclick="home()">B</button><div id="rail"></div><button class="server" onclick="modal('serverModal')">＋</button></aside>
-<aside class="side"><div class="brand" id="serverName">BazCord</div><div class="channels" id="channels"><div class="cat">НАВИГАЦИЯ</div><div class="channel" onclick="friendsView()">👥 Друзья</div></div><div class="profile"><div class="avatar" id="myAvatar">?</div><div><div class="pname" id="myName">Гость</div><div class="muted" id="myStatus">Не в сети</div></div></div></aside>
-<main class="main"><header class="top"><span id="title">Друзья</span><button onclick="modal('friendModal')">Добавить друга</button></header><section class="chat" id="chat"><div class="welcome"><h2>Добро пожаловать в BazCord!</h2><p>Выбери сервер или открой список друзей.</p></div></section><div class="composer" id="composer" hidden><div class="compose"><button onclick="emoji()">☺</button><input id="input" placeholder="Написать сообщение..." maxlength="4000"><button onclick="send()">➤</button></div></div></main><aside class="members"><b>Участники</b><div id="members"></div></aside></div>
-<div class="overlay show" id="authModal"><div class="modal"><h2 id="authTitle">Вход в BazCord</h2><form id="authForm"><input id="username" placeholder="Имя пользователя" required minlength="3" maxlength="32"><input id="password" type="password" placeholder="Пароль (от 8 символов)" required minlength="8"><button class="primary" id="authButton">Войти</button></form><p><a href="#" onclick="switchAuth();return false" id="switch">Создать аккаунт</a></p></div></div>
-<div class="overlay" id="serverModal"><div class="modal"><button class="close" onclick="closeModal('serverModal')">×</button><h2>Создать сервер</h2><input id="newServer" placeholder="Название сервера" maxlength="100"><button class="primary" onclick="createServer()">Создать</button></div></div>
-<div class="overlay" id="channelModal"><div class="modal"><button class="close" onclick="closeModal('channelModal')">×</button><h2>Создать канал</h2><input id="newChannel" placeholder="Название канала" maxlength="100"><select id="channelType"><option value="text">Текстовый</option><option value="voice">Голосовой</option></select><button class="primary" onclick="createChannel()">Создать</button></div></div>
-<div class="overlay" id="friendModal"><div class="modal"><button class="close" onclick="closeModal('friendModal')">×</button><h2>Добавить друга</h2><input id="friendName" placeholder="Имя пользователя"><button class="primary" onclick="addFriend()">Отправить заявку</button></div></div>
+:root{
+ --bg:#11131a;--rail:#0c0e14;--side:#171a23;--panel:#1d212c;--panel2:#242a38;
+ --line:rgba(255,255,255,.07);--text:#e9ecf4;--muted:#929bad;--accent:#7583ff;
+ --green:#41d99b;--yellow:#f4c96b;--red:#ff667d;--shadow:0 18px 60px rgba(0,0,0,.38);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px 'DM Sans',sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{height:100dvh;display:flex;min-width:0;background:radial-gradient(ellipse at 70% -30%,rgba(117,131,255,.13),transparent 40%),var(--bg)}
+.rail{width:76px;flex-shrink:0;background:var(--rail);border-right:1px solid var(--line);display:flex;align-items:center;flex-direction:column;padding:15px 0;gap:10px;overflow:auto;z-index:5}
+.brandmark{width:46px;height:46px;border-radius:16px;background:linear-gradient(145deg,#8b97ff,#5865d9);display:grid;place-items:center;color:white;font:800 16px 'Space Grotesk';letter-spacing:-1px;box-shadow:0 8px 22px rgba(88,101,242,.28);margin-bottom:5px}
+.rail-divider{width:31px;height:1px;background:var(--line);margin:2px 0 5px}
+.rail-btn{width:48px;height:48px;border:1px solid transparent;border-radius:16px;background:#1a1e29;color:#aab2c5;display:grid;place-items:center;font-size:19px;transition:.18s;position:relative}
+.rail-btn:hover{color:white;background:#272d3d;transform:translateY(-1px)}
+.rail-btn.active{color:white;background:var(--accent);box-shadow:0 8px 22px rgba(88,101,242,.25)}
+.rail-btn.active:before{content:"";position:absolute;left:-15px;top:11px;width:3px;height:26px;border-radius:0 5px 5px 0;background:#fff}
+.rail-btn.add{color:var(--green);font-size:25px;border:1px dashed rgba(65,217,155,.3);background:rgba(65,217,155,.07)}
+.rail-spacer{flex:1}
+.server-rail{display:flex;flex-direction:column;align-items:center;gap:9px}
+.server-icon{width:47px;height:47px;border-radius:16px;border:1px solid var(--line);background:#222736;color:white;font-weight:800;font-size:17px;overflow:hidden;transition:.18s}
+.server-icon img{width:100%;height:100%;object-fit:cover}
+.server-icon:hover{border-radius:13px;border-color:var(--accent);transform:translateY(-1px)}
+.server-icon.selected{background:var(--accent);border-color:transparent;box-shadow:0 7px 20px rgba(88,101,242,.25)}
+.sidebar{width:258px;min-width:220px;flex-shrink:0;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.side-head{height:66px;display:flex;align-items:center;justify-content:space-between;padding:0 17px;border-bottom:1px solid var(--line)}
+.wordmark{font:700 19px 'Space Grotesk';letter-spacing:-.7px;color:#fff}
+.wordmark span{color:var(--accent)}
+.side-head button,.icon-button{width:34px;height:34px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);font-size:17px}
+.side-head button:hover,.icon-button:hover{background:var(--panel2);color:white}
+.side-scroll{flex:1;overflow:auto;padding:14px 10px}
+.nav-label{color:#717b91;font-size:10px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;padding:12px 10px 7px}
+.nav-item,.channel-item{display:flex;align-items:center;gap:11px;width:100%;height:39px;padding:0 11px;border:0;border-radius:10px;background:transparent;text-align:left;color:#a7afc1;font-weight:600;transition:.15s}
+.nav-item .nav-icon{width:21px;text-align:center;font-size:17px}
+.nav-item:hover,.channel-item:hover{background:rgba(255,255,255,.045);color:#fff}
+.nav-item.active,.channel-item.active{color:#fff;background:rgba(117,131,255,.16);box-shadow:inset 2px 0 var(--accent)}
+.nav-badge{margin-left:auto;background:var(--red);color:white;border-radius:99px;min-width:19px;padding:2px 6px;font-size:10px;text-align:center}
+.channel-category{display:flex;align-items:center;justify-content:space-between;padding:14px 8px 6px;color:#7f899e;font-size:10px;font-weight:800;letter-spacing:1.1px}
+.channel-category button{border:0;background:transparent;color:#7f899e;font-size:18px}
+.channel-category button:hover{color:white}
+.channel-item{height:35px;font-size:13px;gap:9px}
+.channel-hash{color:#758099;font-size:17px;width:16px;text-align:center}
+.channel-item.active .channel-hash{color:var(--accent)}
+.voice-live{margin:8px 5px;padding:10px;background:rgba(65,217,155,.07);border:1px solid rgba(65,217,155,.14);border-radius:12px;font-size:12px}
+.voice-live strong{color:var(--green)}
+.voice-live button{border:0;background:#293142;color:#e5e9f4;padding:6px 9px;border-radius:7px;margin:7px 5px 0 0}
+.profile-dock{margin:8px;padding:10px 9px;background:#11141c;border:1px solid var(--line);border-radius:14px;display:flex;align-items:center;gap:9px;min-width:0}
+.profile-dock:hover{border-color:rgba(117,131,255,.35)}
+.dock-info{flex:1;min-width:0;cursor:pointer}
+.dock-name{font-size:12px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock-handle{font-size:10px;color:#7f899e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock-actions{display:flex;gap:2px}
+.dock-actions button{width:27px;height:29px;border:0;background:transparent;color:#858fa4;border-radius:7px}
+.dock-actions button:hover{background:#252b3a;color:#fff}
+.avatar{position:relative;width:38px;height:38px;border-radius:13px;background:linear-gradient(145deg,#5865d9,#303b8b);display:grid;place-items:center;color:white;font-weight:800;flex-shrink:0;overflow:visible}
+.avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.avatar .deco-mark{position:absolute;right:-6px;top:-7px;filter:drop-shadow(0 2px 3px #000);font-size:14px;z-index:1}
+.avatar.deco-orbit:after{content:"";position:absolute;inset:-4px;border:2px solid var(--user-accent,var(--accent));border-radius:16px;transform:rotate(-9deg);pointer-events:none}
+.avatar.deco-sparkle{box-shadow:0 0 0 2px var(--user-accent,var(--accent)),0 0 20px color-mix(in srgb,var(--user-accent,var(--accent)) 45%,transparent)}
+.avatar.deco-flower{box-shadow:0 0 0 3px #f2a6d2}
+.avatar.deco-crown{box-shadow:0 0 0 2px #e8c66c}
+.workspace{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{height:66px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 22px;border-bottom:1px solid var(--line);background:rgba(18,21,29,.68);backdrop-filter:blur(16px)}
+.crumb{color:#818ba0;font-size:13px}.crumb strong{color:#f4f6fb;font-weight:800}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:7px}
+.top-action{height:35px;padding:0 11px;border:1px solid var(--line);background:#1b202c;color:#aeb7ca;border-radius:10px}
+.top-action:hover{color:white;border-color:rgba(117,131,255,.4)}
+.top-action.primary{background:var(--accent);border-color:transparent;color:white;font-weight:700}
+.content-layout{flex:1;display:flex;min-height:0;min-width:0}
+.center{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.chat-scroll{flex:1;min-height:0;overflow:auto;padding:22px max(20px,calc((100% - 900px)/2)) 18px}
+.welcome-card{max-width:780px;margin:8vh auto 20px;padding:38px;border:1px solid var(--line);border-radius:24px;background:linear-gradient(145deg,rgba(117,131,255,.12),rgba(255,255,255,.025));position:relative;overflow:hidden}
+.welcome-card:after{content:"BC";position:absolute;right:25px;bottom:-45px;font:800 170px 'Space Grotesk';color:rgba(255,255,255,.025);pointer-events:none}
+.eyebrow{font-size:10px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:#9da8ff}
+.welcome-card h1{font:700 clamp(28px,4vw,42px) 'Space Grotesk';letter-spacing:-1.6px;color:white;margin:11px 0}
+.welcome-card p{color:#9ba5ba;line-height:1.7;max-width:490px}
+.welcome-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:22px}
+.action-btn{border:1px solid var(--line);background:#252b3b;color:white;padding:11px 15px;border-radius:10px;font-weight:700}
+.action-btn.primary{background:var(--accent);border-color:transparent}
+.messages{max-width:900px;margin:0 auto;width:100%}
+.message{display:flex;gap:13px;padding:10px 9px;border-radius:13px;margin:2px 0;transition:.12s}
+.message:hover{background:rgba(255,255,255,.035)}
+.message .avatar{width:42px;height:42px;border-radius:14px;cursor:pointer}
+.message-body{flex:1;min-width:0}
+.message-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.message-name{font-weight:800;color:#f5f6fb;cursor:pointer}
+.message-name:hover{text-decoration:underline}
+.message-handle{font-size:10px;color:#707b90}
+.message-time{font-size:10px;color:#747f94}
+.message-text{margin-top:5px;line-height:1.6;color:#d7dceb;white-space:pre-wrap;overflow-wrap:anywhere}
+.font-rounded{font-family:'Nunito',sans-serif;font-weight:800}
+.font-serif{font-family:Georgia,serif}
+.font-mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.3px}
+.font-display{font-family:'Space Grotesk',sans-serif;letter-spacing:-.6px}
+.composer-wrap{padding:10px 20px 20px;max-width:950px;width:100%;margin:0 auto}
+.composer{min-height:54px;background:#1b202b;border:1px solid rgba(255,255,255,.09);border-radius:15px;display:flex;align-items:center;padding:7px 10px;gap:8px;box-shadow:0 7px 28px rgba(0,0,0,.12)}
+.composer:focus-within{border-color:rgba(117,131,255,.55);box-shadow:0 0 0 3px rgba(117,131,255,.08)}
+.composer input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:white;padding:10px 3px}
+.composer input::placeholder{color:#737e94}
+.compose-tool{width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:#8f9ab0;font-size:19px}
+.compose-tool:hover{background:#2b3242;color:white}
+.send-btn{width:37px;height:37px;border:0;border-radius:11px;color:white;background:var(--accent);font-size:17px}
+.members{width:226px;flex-shrink:0;border-left:1px solid var(--line);background:rgba(23,26,35,.75);padding:19px 12px;overflow:auto}
+.members-head{padding:4px 8px 13px;color:#7d879c;font-size:10px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase}
+.member-row{width:100%;display:flex;align-items:center;gap:9px;padding:8px;border:0;border-radius:10px;background:transparent;color:#b8c0d0;text-align:left}
+.member-row:hover{background:rgba(255,255,255,.045);color:white}
+.member-row .avatar{width:32px;height:32px;border-radius:11px}
+.member-meta{min-width:0;flex:1}
+.member-name{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.member-status{font-size:10px;color:#778197}
+.status-dot{width:7px;height:7px;border-radius:50%;background:var(--green);margin-left:auto;flex-shrink:0}
+.status-dot.idle{background:var(--yellow)}.status-dot.dnd{background:var(--red)}.status-dot.offline{background:#657086}
+.page{flex:1;min-height:0;overflow:auto;padding:26px clamp(16px,4vw,42px)}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:15px;margin-bottom:23px}
+.page-head h1{margin:0;color:white;font:700 28px 'Space Grotesk';letter-spacing:-.8px}
+.page-head p{margin:6px 0 0;color:#8490a6}
+.friend-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:12px;max-width:1000px}
+.friend-card{padding:15px;border:1px solid var(--line);border-radius:15px;background:#1a1f2a;display:flex;align-items:center;gap:11px;min-width:0}
+.friend-card .avatar{width:42px;height:42px}
+.friend-card-info{min-width:0;flex:1}
+.friend-card-info strong{display:block;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.friend-card-info small{color:#8290a6}
+.friend-card button{border:1px solid var(--line);background:#252c3b;color:white;border-radius:9px;padding:8px 10px}
+.friend-card button:hover{border-color:var(--accent)}
+.section-label{margin:27px 0 12px;color:#8f9ab0;font-weight:800;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+.empty-state{color:#8994a9;padding:30px;text-align:center;border:1px dashed var(--line);border-radius:15px;background:rgba(255,255,255,.015)}
+/* dialogs */
+.overlay{position:fixed;inset:0;z-index:20;background:rgba(3,5,10,.76);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:18px}
+.overlay.show{display:flex}
+.modal{width:460px;max-width:100%;max-height:min(92dvh,900px);overflow:auto;background:#1b202b;border:1px solid rgba(255,255,255,.1);border-radius:20px;box-shadow:var(--shadow);padding:24px;position:relative;animation:modalIn .17s ease}
+@keyframes modalIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+.modal h2{margin:0;color:white;font:700 23px 'Space Grotesk';letter-spacing:-.6px}
+.modal-sub{margin:7px 0 20px;color:#8f9bb0;line-height:1.5}
+.close-btn{position:absolute;right:17px;top:15px;width:31px;height:31px;border:0;border-radius:9px;background:#282e3d;color:#9ca6b9;font-size:20px}
+.close-btn:hover{color:white;background:#343d51}
+.field-label{display:block;margin:14px 0 7px;color:#a8b2c5;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1px}
+.field-input,.field-select,.field-textarea{width:100%;border:1px solid rgba(255,255,255,.09);border-radius:10px;background:#11151e;color:#edf0f7;padding:11px 12px;outline:0}
+.field-input:focus,.field-select:focus,.field-textarea:focus{border-color:var(--accent)}
+.field-textarea{min-height:95px;resize:vertical;line-height:1.5}
+.field-hint{margin-top:6px;color:#6f7a90;font-size:11px;line-height:1.45}
+.primary-btn{width:100%;padding:12px;border:0;border-radius:10px;background:var(--accent);color:white;font-weight:800;margin-top:18px}
+.primary-btn:hover{filter:brightness(1.09)}
+.secondary-btn{padding:10px 13px;border:1px solid var(--line);border-radius:9px;background:#252b39;color:#dbe1ef}
+.auth-brand{font:800 25px 'Space Grotesk';color:white;margin-bottom:18px}
+.auth-brand span{color:var(--accent)}
+.profile-modal{width:790px}
+.profile-editor{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:22px}
+.profile-preview{align-self:start;position:sticky;top:0}
+.preview-caption{color:#7d889d;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;margin-bottom:9px}
+.profile-card{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#111620}
+.profile-banner{height:110px;background:linear-gradient(120deg,#5968df,#242c55);background-size:cover;background-position:center}
+.profile-card-body{padding:0 16px 17px;position:relative}
+.profile-card-avatar{width:72px;height:72px;border:5px solid #111620;border-radius:23px;margin-top:-37px;font-size:23px}
+.profile-card-name{font-size:19px;color:white;font-weight:800;margin-top:9px;overflow-wrap:anywhere}
+.profile-card-handle{color:#8994a9;font-size:11px;margin-top:1px}
+.profile-pronouns{font-size:11px;color:#9ca7bc;margin-top:8px}
+.profile-bio{margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere;color:#c6cede;line-height:1.5;font-size:12px}
+.profile-divider{height:1px;background:var(--line);margin:14px 0}
+.profile-badge{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;background:#252d40;border:1px solid var(--line);border-radius:7px;color:#c4cce0;font-size:10px}
+.editor-actions{display:flex;gap:8px;margin-top:18px}
+.editor-actions .primary-btn{margin:0;flex:1}
+.color-row{display:flex;gap:10px;align-items:center}
+.color-row input{width:48px;height:40px;padding:2px;border:1px solid var(--line);border-radius:8px;background:#11151e}
+.auth-switch{color:#aab5ff;text-decoration:none;cursor:pointer}
+.toast{position:fixed;z-index:60;bottom:22px;left:50%;transform:translate(-50%,15px);opacity:0;pointer-events:none;padding:11px 16px;border:1px solid var(--line);border-radius:10px;background:#0b0e15;color:white;box-shadow:var(--shadow);transition:.2s;max-width:90%;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.rule-list{padding-left:19px;color:#c5ccda;line-height:1.8}
+.rule-list li{padding-left:4px;margin:6px 0}
+.small-muted{font-size:11px;color:#748097}
+@media(max-width:1100px){.members{width:195px}.sidebar{width:235px}}
+@media(max-width:850px){.members{display:none}.profile-editor{grid-template-columns:1fr 240px}}
+@media(max-width:650px){.rail{width:58px}.rail-btn,.server-icon{width:40px;height:40px}.sidebar{width:205px;min-width:185px}.topbar{padding:0 13px}.top-action.hide-mobile{display:none}.profile-editor{grid-template-columns:1fr}.profile-preview{position:static;order:-1}.profile-modal{width:520px}}
+@media(max-width:480px){.sidebar{width:62px;min-width:62px}.side-head{justify-content:center;padding:0}.wordmark,.side-head button,.side-scroll .nav-label,.side-scroll .nav-item span:not(.nav-icon),.side-scroll .channel-category,.side-scroll .channel-item span:not(.channel-hash),.profile-dock .dock-info,.profile-dock .dock-actions{display:none}.side-scroll{padding:12px 7px}.nav-item,.channel-item{justify-content:center;padding:0}.nav-item .nav-icon{font-size:18px}.profile-dock{justify-content:center;padding:7px 0;margin:6px}.topbar{height:58px}.topbar .crumb{font-size:11px}.page{padding:19px 13px}.welcome-card{padding:24px}.overlay{padding:8px}.modal{padding:19px}}
+</style>
+</head>
+<body>
+<div class="app">
+ <aside class="rail">
+  <div class="brandmark">BC</div>
+  <button class="rail-btn active" id="homeRail" title="Главная" onclick="showHome()">⌂</button>
+  <div class="rail-divider"></div>
+  <div class="server-rail" id="serverRail"></div>
+  <button class="rail-btn add" title="Создать сервер" onclick="openModal('serverModal')">＋</button>
+  <div class="rail-spacer"></div>
+  <button class="rail-btn" title="Правила BazCord" onclick="openModal('rulesModal')">ⓘ</button>
+ </aside>
+
+ <aside class="sidebar">
+  <div class="side-head">
+   <div class="wordmark">BAZ<span>CORD</span></div>
+   <button onclick="openModal('serverModal')" title="Создать сервер">＋</button>
+  </div>
+  <div class="side-scroll" id="sideNavigation">
+   <div class="nav-label">Твоё пространство</div>
+   <button class="nav-item active" id="friendsNav" onclick="showFriends()"><span class="nav-icon">♙</span><span>Друзья</span></button>
+   <button class="nav-item" id="rulesNav" onclick="openModal('rulesModal')"><span class="nav-icon">◈</span><span>Правила BazCord</span></button>
+   <div id="channelNavigation">
+    <div class="channel-category">Выбери сервер</div>
+   </div>
+  </div>
+  <div class="profile-dock">
+   <div id="dockAvatar" class="avatar" onclick="openProfileEditor()" title="Настроить профиль">?</div>
+   <div class="dock-info" onclick="openProfileEditor()">
+    <div class="dock-name" id="dockName">Гость</div>
+    <div class="dock-handle" id="dockHandle">@guest</div>
+   </div>
+   <div class="dock-actions">
+    <button onclick="openProfileEditor()" title="Настройки профиля">⚙</button>
+    <button onclick="logout()" title="Выйти">⇥</button>
+   </div>
+  </div>
+ </aside>
+
+ <main class="workspace">
+  <header class="topbar">
+   <div class="crumb" id="breadcrumb"><strong>Друзья</strong></div>
+   <div class="top-actions">
+    <button class="top-action hide-mobile" onclick="openModal('rulesModal')">ⓘ Правила</button>
+    <button class="top-action" onclick="openProfileEditor()">Мой профиль</button>
+    <button class="top-action primary" onclick="openModal('friendModal')">＋ Добавить друга</button>
+   </div>
+  </header>
+  <div class="content-layout">
+   <section class="center" id="centerPane">
+    <div class="page" id="homePage">
+     <div class="welcome-card">
+      <div class="eyebrow">YOUR SPACE · YOUR RULES</div>
+      <h1>Твой угол интернета.</h1>
+      <p>BazCord — место, где можно собрать друзей, создать сервер, оформить свой профиль и общаться без лишнего шума.</p>
+      <div class="welcome-actions">
+       <button class="action-btn primary" onclick="openModal('serverModal')">＋ Создать сервер</button>
+       <button class="action-btn" onclick="showFriends()">Открыть друзей</button>
+      </div>
+     </div>
+     <div class="page-head"><div><h1>С возвращением</h1><p>Выбери, чем займёмся сегодня.</p></div></div>
+     <div class="friend-grid">
+      <div class="friend-card"><div class="avatar">✦</div><div class="friend-card-info"><strong>Твой профиль</strong><small>Настрой ник, баннер и украшения</small></div><button onclick="openProfileEditor()">Открыть</button></div>
+      <div class="friend-card"><div class="avatar">＋</div><div class="friend-card-info"><strong>Новый сервер</strong><small>Создай место для своей компании</small></div><button onclick="openModal('serverModal')">Создать</button></div>
+     </div>
+    </div>
+
+    <div class="page" id="friendsPage" hidden>
+     <div class="page-head"><div><h1>Друзья</h1><p>Люди, с которыми ты на связи в BazCord.</p></div><button class="action-btn primary" onclick="openModal('friendModal')">＋ Добавить друга</button></div>
+     <div class="section-label">Входящие заявки</div><div class="friend-grid" id="incomingFriends"></div>
+     <div class="section-label">Мои друзья</div><div class="friend-grid" id="acceptedFriends"></div>
+     <div class="section-label">Отправленные</div><div class="friend-grid" id="outgoingFriends"></div>
+    </div>
+
+    <div id="chatPane" hidden style="display:none;flex:1;min-height:0;flex-direction:column">
+     <div class="chat-scroll" id="chatScroll">
+      <div class="welcome-card"><div class="eyebrow">BAZCORD CHAT</div><h1>Начни разговор.</h1><p>Сообщения появятся здесь.</p></div>
+      <div class="messages" id="messages"></div>
+     </div>
+     <div class="composer-wrap" id="composerWrap" hidden>
+      <div class="composer">
+       <button class="compose-tool" title="Эмодзи" onclick="insertEmoji()">☺</button>
+       <input id="messageInput" maxlength="4000" placeholder="Написать сообщение...">
+       <button class="send-btn" onclick="sendMessage()" title="Отправить">➤</button>
+      </div>
+     </div>
+    </div>
+   </section>
+   <aside class="members" id="membersPane">
+    <div class="members-head">Участники <span id="memberCount">0</span></div>
+    <div id="membersList"><div class="small-muted" style="padding:8px">Открой сервер, чтобы увидеть участников.</div></div>
+   </aside>
+  </div>
+ </main>
+</div>
+
+<!-- AUTH -->
+<div class="overlay show" id="authModal">
+ <div class="modal">
+  <div class="auth-brand">BAZ<span>CORD</span></div>
+  <h2 id="authTitle">С возвращением</h2>
+  <p class="modal-sub" id="authSubtitle">Войди, чтобы продолжить общение.</p>
+  <form id="authForm">
+   <label class="field-label">Имя пользователя</label>
+   <input class="field-input" id="authUsername" minlength="3" maxlength="32" autocomplete="username" required>
+   <label class="field-label">Пароль</label>
+   <input class="field-input" id="authPassword" type="password" minlength="8" maxlength="128" autocomplete="current-password" required>
+   <button class="primary-btn" id="authSubmit">Войти в BazCord</button>
+  </form>
+  <p class="small-muted" style="margin:17px 0 0;text-align:center"><span id="authToggleText">Впервые здесь?</span> <a class="auth-switch" id="authToggle" href="#" onclick="toggleAuth();return false">Создать аккаунт</a></p>
+ </div>
+</div>
+
+<!-- SERVER -->
+<div class="overlay" id="serverModal"><div class="modal">
+ <button class="close-btn" onclick="closeModal('serverModal')">×</button>
+ <h2>Создать сервер</h2><p class="modal-sub">Собери людей в своём пространстве.</p>
+ <label class="field-label">Название сервера</label><input class="field-input" id="newServerName" maxlength="100" placeholder="Например, Ночная смена">
+ <button class="primary-btn" onclick="createServer()">Создать сервер</button>
+</div></div>
+
+<!-- CHANNEL -->
+<div class="overlay" id="channelModal"><div class="modal">
+ <button class="close-btn" onclick="closeModal('channelModal')">×</button>
+ <h2>Новый канал</h2><p class="modal-sub">Добавь раздел в свой сервер.</p>
+ <label class="field-label">Название</label><input class="field-input" id="newChannelName" maxlength="100" placeholder="общий-чат">
+ <label class="field-label">Тип канала</label><select class="field-select" id="newChannelType"><option value="text">Текстовый</option><option value="voice">Голосовой</option></select>
+ <button class="primary-btn" onclick="createChannel()">Создать канал</button>
+</div></div>
+
+<!-- FRIEND -->
+<div class="overlay" id="friendModal"><div class="modal">
+ <button class="close-btn" onclick="closeModal('friendModal')">×</button>
+ <h2>Добавить друга</h2><p class="modal-sub">Введи его точный @username.</p>
+ <label class="field-label">@username</label><input class="field-input" id="friendUsername" maxlength="32" placeholder="username">
+ <button class="primary-btn" onclick="sendFriendRequest()">Отправить заявку</button>
+</div></div>
+
+<!-- PROFILE EDITOR -->
+<div class="overlay" id="profileEditorModal"><div class="modal profile-modal">
+ <button class="close-btn" onclick="closeModal('profileEditorModal')">×</button>
+ <h2>Настройка профиля</h2><p class="modal-sub">Сделай профиль своим — изменения сохраняются в аккаунте.</p>
+ <div class="profile-editor">
+  <div>
+   <label class="field-label">Отображаемое имя</label><input class="field-input" id="pfDisplayName" maxlength="48" placeholder="Как тебя показывать">
+   <label class="field-label">@username</label><input class="field-input" id="pfUsername" minlength="3" maxlength="32" placeholder="unique_username">
+   <div class="field-hint">Уникальное имя для поиска и добавления в друзья. Только латиница, цифры, точка, дефис и подчёркивание.</div>
+   <label class="field-label">Аватар · URL изображения</label><input class="field-input" id="pfAvatar" maxlength="600" placeholder="https://example.com/avatar.png">
+   <label class="field-label">Баннер профиля · URL изображения</label><input class="field-input" id="pfBanner" maxlength="600" placeholder="https://example.com/banner.jpg">
+   <label class="field-label">Местоимения</label><input class="field-input" id="pfPronouns" maxlength="40" placeholder="Например: он/его">
+   <label class="field-label">Биография</label><textarea class="field-textarea" id="pfBio" maxlength="500" placeholder="Немного о себе..."></textarea>
+   <label class="field-label">Шрифт ника</label><select class="field-select" id="pfFont">
+    <option value="sans">Стандартный</option><option value="rounded">Округлый</option><option value="serif">С засечками</option><option value="mono">Моноширинный</option><option value="display">Space Display</option>
+   </select>
+   <label class="field-label">Украшение аватара</label><select class="field-select" id="pfDecoration">
+    <option value="none">Без украшения</option><option value="sparkle">Искры ✦</option><option value="crown">Корона ♛</option><option value="orbit">Орбита ◌</option><option value="flower">Цветок ✿</option>
+   </select>
+   <label class="field-label">Эффект карточки</label><select class="field-select" id="pfEffect">
+    <option value="none">Без эффекта</option><option value="glow">Мягкое свечение</option><option value="gradient">Градиент</option><option value="aurora">Аврора</option>
+   </select>
+   <label class="field-label">Акцентный цвет</label><div class="color-row"><input type="color" id="pfAccent" value="#7583ff"><span class="small-muted">Цвет ника, рамок и деталей профиля</span></div>
+   <label class="field-label">Статус</label><select class="field-select" id="pfStatus"><option value="online">В сети</option><option value="idle">Неактивен</option><option value="dnd">Не беспокоить</option><option value="offline">Невидимый</option></select>
+   <div class="field-hint">Изображения задаются прямой HTTP(S)-ссылкой. Загружаемые файлы и магазин украшений подключим отдельным этапом.</div>
+   <div class="editor-actions"><button class="secondary-btn" onclick="closeModal('profileEditorModal')">Отмена</button><button class="primary-btn" onclick="saveProfile()">Сохранить профиль</button></div>
+  </div>
+  <div class="profile-preview">
+   <div class="preview-caption">Предпросмотр</div>
+   <div class="profile-card" id="profilePreview">
+    <div class="profile-banner" id="previewBanner"></div>
+    <div class="profile-card-body">
+     <div id="previewAvatar" class="avatar profile-card-avatar">?</div>
+     <div class="profile-card-name font-sans" id="previewName">Твоё имя</div>
+     <div class="profile-card-handle" id="previewHandle">@username</div>
+     <div class="profile-pronouns" id="previewPronouns"></div>
+     <div class="profile-bio" id="previewBio">Здесь будет твоя биография.</div>
+     <div class="profile-divider"></div>
+     <span class="profile-badge">✦ BazCord member</span>
+    </div>
+   </div>
+   <p class="small-muted" style="line-height:1.6;margin-top:12px">Так твой профиль увидят другие участники. Украшения и эффекты — косметика, они не дают игровых преимуществ.</p>
+  </div>
+ </div>
+</div></div>
+
+<!-- PROFILE VIEWER -->
+<div class="overlay" id="profileViewModal"><div class="modal" style="padding:0;overflow:hidden">
+ <button class="close-btn" style="z-index:2" onclick="closeModal('profileViewModal')">×</button>
+ <div class="profile-banner" id="viewBanner"></div>
+ <div class="profile-card-body" style="padding:0 22px 22px">
+  <div id="viewAvatar" class="avatar profile-card-avatar">?</div>
+  <div class="profile-card-name" id="viewName">Пользователь</div>
+  <div class="profile-card-handle" id="viewHandle">@username</div>
+  <div class="profile-pronouns" id="viewPronouns"></div>
+  <div class="profile-bio" id="viewBio"></div>
+  <div class="profile-divider"></div>
+  <div class="small-muted" id="viewStatus"></div>
+  <button class="primary-btn" id="viewAddFriend" style="margin-top:16px">Добавить в друзья</button>
+ </div>
+</div></div>
+
+<!-- RULES -->
+<div class="overlay" id="rulesModal"><div class="modal">
+ <button class="close-btn" onclick="closeModal('rulesModal')">×</button>
+ <div class="eyebrow">BAZCORD COMMUNITY</div><h2 style="margin-top:8px">Правила BazCord</h2>
+ <p class="modal-sub">Наша площадка — про общение, а не про создание проблем друг другу.</p>
+ <ol class="rule-list">
+  <li><b>Уважение.</b> Не трави, не унижай и не преследуй других участников.</li>
+  <li><b>Приватность.</b> Не публикуй чужие личные данные, переписки и фотографии без разрешения.</li>
+  <li><b>Без спама.</b> Не засоряй чаты, не занимайся массовыми рассылками и мошенничеством.</li>
+  <li><b>Без опасного контента.</b> Не используй BazCord для угроз, незаконных сделок или распространения вредоносных файлов.</li>
+  <li><b>Честный профиль.</b> Не выдавай себя за другого человека и не используй чужие изображения для обмана.</li>
+  <li><b>Без обхода ограничений.</b> Не пытайся ломать аккаунты, серверы или мешать работе платформы.</li>
+ </ol>
+ <p class="small-muted">Владельцы серверов могут устанавливать дополнительные правила, если они не противоречат правилам BazCord.</p>
+ <button class="primary-btn" onclick="closeModal('rulesModal')">Понятно</button>
+</div></div>
+
 <div class="toast" id="toast"></div>
+
 <script>
-const $=id=>document.getElementById(id);let token=localStorage.getItem('bazcord_token'),me=null,servers=[],server=null,channel=null,dm=null,friends=[],ws=null,mode='login',voice=null,stream=null,peers=new Map();
-const api=async(path,opt={})=>{let h={...(opt.headers||{})};if(token)h.Authorization='Bearer '+token;if(opt.body)h['Content-Type']='application/json';let r=await fetch(path,{...opt,headers:h});let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'Ошибка API');return d};
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function toast(s){$('toast').textContent=s;$('toast').style.display='block';clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>$('toast').style.display='none',2600)}
-function modal(id){$(id).classList.add('show')}function closeModal(id){$(id).classList.remove('show')}
-function switchAuth(){mode=mode==='login'?'register':'login';$('authTitle').textContent=mode==='login'?'Вход в BazCord':'Регистрация';$('authButton').textContent=mode==='login'?'Войти':'Зарегистрироваться';$('switch').textContent=mode==='login'?'Создать аккаунт':'Уже есть аккаунт? Войти'}
-$('authForm').onsubmit=async e=>{e.preventDefault();try{let d=await api(mode==='login'?'/login':'/register',{method:'POST',body:JSON.stringify({username:$('username').value.trim(),password:$('password').value})});token=d.access_token;localStorage.setItem('bazcord_token',token);me=d.user;$('authModal').classList.remove('show');await init()}catch(e){toast(e.message)}};
-async function init(){try{me=await api('/me');$('myName').textContent=me.username+'#'+me.tag;$('myAvatar').textContent=me.username[0].toUpperCase();$('myStatus').textContent=me.status;await loadServers();await loadFriends();connect()}catch(e){localStorage.removeItem('bazcord_token');token=null;$('authModal').classList.add('show')}}
-async function loadServers(){servers=await api('/servers');$('rail').innerHTML=servers.map(s=>'<button class="server" onclick="selectServer('+s.id+')">'+esc(s.name[0].toUpperCase())+'</button>').join('');if(!server&&servers.length)await selectServer(servers[0].id)}
-async function selectServer(id){try{server=await api('/servers/'+id);channel=null;dm=null;$('serverName').textContent=server.name;$('title').textContent=server.name;$('composer').hidden=true;$('chat').innerHTML='<div class="welcome"><h2>'+esc(server.name)+'</h2><p>Выбери текстовый канал.</p></div>';$('channels').innerHTML='<div class="cat">ТЕКСТОВЫЕ КАНАЛЫ <button onclick="modal(\'channelModal\')">＋</button></div>'+server.channels.filter(c=>c.type==='text').map(c=>'<div class="channel" onclick="selectChannel('+c.id+')"># '+esc(c.name)+'</div>').join('')+'<div class="cat">ГОЛОСОВЫЕ КАНАЛЫ</div>'+server.channels.filter(c=>c.type==='voice').map(c=>'<div class="channel" onclick="joinVoice('+c.id+')">◖ '+esc(c.name)+'</div>').join('')+'<div class="cat">НАВИГАЦИЯ</div><div class="channel" onclick="friendsView()">👥 Друзья</div>';$('members').innerHTML=server.members.map(m=>'<div class="member"><div class="avatar">'+esc(m.username[0])+'</div>'+esc(m.username)+'</div>').join('')}catch(e){toast(e.message)}}
-async function selectChannel(id){channel=server.channels.find(c=>c.id===id);dm=null;$('title').textContent='# '+channel.name;$('composer').hidden=false;await loadMessages()}
-async function loadMessages(){try{let id=channel.id;let rows=await api('/channels/'+id+'/messages');if(channel?.id!==id)return;$('chat').innerHTML='';rows.forEach(renderMessage)}catch(e){toast(e.message)}}
-function renderMessage(m){let el=document.createElement('div');el.className='msg';el.innerHTML='<div class="avatar">'+esc(m.user.username[0])+'</div><div class="body"><span class="author">'+esc(m.user.username)+'</span><span class="time">'+new Date(m.created_at).toLocaleString()+'</span><div class="content">'+esc(m.content)+'</div></div>';$('chat').append(el);$('chat').scrollTop=$('chat').scrollHeight}
-function send(){let content=$('input').value.trim();if(!content)return;if(!ws||ws.readyState!==1)return toast('Нет соединения');if(channel)ws.send(JSON.stringify({event:'channel_message',channel_id:channel.id,content}));else if(dm)ws.send(JSON.stringify({event:'dm_message',dm_id:dm.id,content}));else return;$('input').value=''}
-$('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
-function emoji(){$('input').value+=' 😀';$('input').focus()}
-async function createServer(){try{let s=await api('/servers',{method:'POST',body:JSON.stringify({name:$('newServer').value.trim()})});closeModal('serverModal');await loadServers();await selectServer(s.id);toast('Сервер создан')}catch(e){toast(e.message)}}
-async function createChannel(){try{await api('/servers/'+server.id+'/channels',{method:'POST',body:JSON.stringify({name:$('newChannel').value.trim(),type:$('channelType').value})});closeModal('channelModal');await selectServer(server.id)}catch(e){toast(e.message)}}
-async function loadFriends(){try{friends=await api('/friends')}catch(e){toast(e.message)}}
-async function addFriend(){try{await api('/friends/request',{method:'POST',body:JSON.stringify({username:$('friendName').value.trim()})});closeModal('friendModal');await loadFriends();toast('Заявка отправлена')}catch(e){toast(e.message)}}
-async function acceptFriend(id){try{await api('/friends/accept',{method:'POST',body:JSON.stringify({request_id:id})});await loadFriends();friendsView()}catch(e){toast(e.message)}}
-async function openDM(uid){try{let d=await api('/dm/'+uid,{method:'POST'});dm=d;channel=null;$('title').textContent='Личные сообщения';$('composer').hidden=false;let rows=await api('/dm/'+d.id+'/messages');$('chat').innerHTML='';rows.forEach(renderMessage)}catch(e){toast(e.message)}}
-function friendsView(){server=null;channel=null;dm=null;$('serverName').textContent='BazCord';$('title').textContent='Друзья';$('composer').hidden=true;$('chat').innerHTML='<h2>Друзья</h2>'+friends.map(f=>'<div class="member"><div class="avatar">'+esc(f.user.username[0])+'</div>'+esc(f.user.username)+(f.status==='pending'&&f.direction==='incoming'?'<button onclick="acceptFriend('+f.request_id+')">Принять</button>':f.status==='accepted'?'<button onclick="openDM('+f.user.id+')">Написать</button>':'<span class="muted">Ожидание</span>')+'</div>').join('')+'<button onclick="modal(\'friendModal\')">Добавить друга</button>'}
-function home(){friendsView()}
-function connect(){if(!token)return;if(ws)ws.close();ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws/'+encodeURIComponent(token));ws.onmessage=e=>{let d=JSON.parse(e.data);if(d.event==='new_message'&&channel?.id===d.channel_id)renderMessage(d.message);if(d.event==='new_dm_message'&&dm?.id===d.dm_id)renderMessage(d.message);if(d.event==='voice_state')d.members.forEach(id=>peer(id,true));if(d.event==='voice_user_joined')peer(d.user_id,false);if(d.event==='voice_user_left')closePeer(d.user_id);if(d.event==='webrtc_signal')signal(d.from_user,d.signal)};ws.onclose=()=>{if(token)setTimeout(connect,2500)}}
-const rtc={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
-async function joinVoice(id){try{if(voice)await leaveVoice();stream=await navigator.mediaDevices.getUserMedia({audio:true});voice=id;ws.send(JSON.stringify({event:'voice_join',channel_id:id}));toast('Подключено к голосовому каналу')}catch(e){toast('Микрофон недоступен: '+e.message)}}
-async function peer(uid,offer){if(peers.has(uid)||!stream)return;let pc=new RTCPeerConnection(rtc);peers.set(uid,pc);stream.getTracks().forEach(t=>pc.addTrack(t,stream));pc.onicecandidate=e=>{if(e.candidate)sendSignal(uid,{type:'ice-candidate',candidate:e.candidate})};pc.ontrack=e=>{let a=document.getElementById('audio'+uid)||document.body.appendChild(document.createElement('audio'));a.id='audio'+uid;a.autoplay=true;a.srcObject=e.streams[0]};if(offer){let o=await pc.createOffer();await pc.setLocalDescription(o);sendSignal(uid,{type:'offer',sdp:pc.localDescription})}}
-function sendSignal(uid,signal){ws.send(JSON.stringify({event:'webrtc_signal',channel_id:voice,target_id:uid,signal}))}
-async function signal(uid,s){try{let pc=peers.get(uid);if(s.type==='offer'){if(!pc)await peer(uid,false);pc=peers.get(uid);await pc.setRemoteDescription(s.sdp);let a=await pc.createAnswer();await pc.setLocalDescription(a);sendSignal(uid,{type:'answer',sdp:pc.localDescription})}else if(s.type==='answer'&&pc)await pc.setRemoteDescription(s.sdp);else if(s.type==='ice-candidate'&&pc)await pc.addIceCandidate(s.candidate)}catch(e){console.error(e)}}
-function closePeer(uid){let p=peers.get(uid);if(p)p.close();peers.delete(uid);document.getElementById('audio'+uid)?.remove()}
-async function leaveVoice(){if(voice&&ws?.readyState===1)ws.send(JSON.stringify({event:'voice_leave',channel_id:voice}));peers.forEach((p,id)=>closePeer(id));if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;voice=null}
-if(token)init();
-</script></body></html>
+"use strict";
+const $ = id => document.getElementById(id);
+let token = localStorage.getItem("bazcord_token");
+let me = null, servers = [], currentServer = null, currentChannel = null, currentDM = null;
+let friends = [], socket = null, authMode = "login", voiceChannel = null, localStream = null;
+let peers = new Map(), userCache = new Map(), reconnectTimer = null, reconnectCount = 0;
+const API = location.origin;
+const WS = location.origin.replace(/^http/,"ws");
+const fontNames = ["sans","rounded","serif","mono","display"];
+const decorationMarks = {sparkle:"✦",crown:"♛",flower:"✿"};
+const statusNames = {online:"В сети",idle:"Неактивен",dnd:"Не беспокоить",offline:"Невидимый"};
+
+function esc(value){
+ return String(value == null ? "" : value).replace(/[&<>"']/g, function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+ });
+}
+function safeColor(value){
+ return /^#[0-9a-fA-F]{6}$/.test(String(value || "")) ? value : "#7583ff";
+}
+function safeImage(value){
+ return typeof value === "string" && /^https?:\/\/.{1,590}$/i.test(value) ? value : "";
+}
+async function api(path, options){
+ options = options || {};
+ const headers = Object.assign({}, options.headers || {});
+ if(token) headers.Authorization = "Bearer " + token;
+ if(options.body && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
+ const response = await fetch(API + path, Object.assign({}, options, {headers:headers}));
+ const data = await response.json().catch(function(){return {};});
+ if(!response.ok) throw new Error(data.detail || "Ошибка сервера");
+ return data;
+}
+function toast(message){
+ const box = $("toast"); box.textContent = message; box.classList.add("show");
+ clearTimeout(window.__toastTimer);
+ window.__toastTimer = setTimeout(function(){box.classList.remove("show");},2800);
+}
+function openModal(id){$(id).classList.add("show");}
+function closeModal(id){$(id).classList.remove("show");}
+document.querySelectorAll(".overlay").forEach(function(layer){
+ layer.addEventListener("click",function(event){if(event.target === layer) layer.classList.remove("show");});
+});
+function avatarMarkup(user, extraClass){
+ user = user || {};
+ const decoration = ["none","sparkle","crown","orbit","flower"].includes(user.decoration) ? user.decoration : "none";
+ const accent = safeColor(user.accent_color);
+ const src = safeImage(user.avatar_url);
+ const inner = src ? '<img src="'+esc(src)+'" alt="" referrerpolicy="no-referrer">' : esc((user.display_name || user.username || "?").trim().charAt(0).toUpperCase());
+ const mark = decorationMarks[decoration] ? '<span class="deco-mark">'+decorationMarks[decoration]+'</span>' : "";
+ return '<div class="avatar '+(extraClass || "")+' deco-'+decoration+'" style="--user-accent:'+accent+'">'+inner+mark+'</div>';
+}
+function displayName(user){return (user && (user.display_name || user.username)) || "Пользователь";}
+function fontClass(user){
+ const font = user && fontNames.includes(user.name_font) ? user.name_font : "sans";
+ return "font-" + font;
+}
+function rememberUser(user){if(user && user.id != null) userCache.set(Number(user.id),user);}
+function setActiveNav(id){
+ ["homeRail","friendsNav","rulesNav"].forEach(function(key){const el=$(key);if(el)el.classList.toggle("active",key===id);});
+}
+function updateOwnProfile(){
+ if(!me)return;
+ rememberUser(me);
+ $("dockAvatar").outerHTML = '<div id="dockAvatar" class="avatar '+(me.decoration ? "deco-"+esc(me.decoration) : "")+'" style="--user-accent:'+safeColor(me.accent_color)+'" onclick="openProfileEditor()">'+(safeImage(me.avatar_url)?'<img src="'+esc(me.avatar_url)+'" alt="">':esc(displayName(me).charAt(0).toUpperCase()))+(decorationMarks[me.decoration]?'<span class="deco-mark">'+decorationMarks[me.decoration]+'</span>':"")+'</div>';
+ $("dockName").textContent = displayName(me);
+ $("dockHandle").textContent = "@" + me.username;
+ $("dockName").className = "dock-name " + fontClass(me);
+ document.documentElement.style.setProperty("--accent",safeColor(me.accent_color));
+}
+function toggleAuth(){
+ authMode = authMode === "login" ? "register" : "login";
+ $("authTitle").textContent = authMode === "login" ? "С возвращением" : "Создать аккаунт";
+ $("authSubtitle").textContent = authMode === "login" ? "Войди, чтобы продолжить общение." : "Придумай username и пароль для BazCord.";
+ $("authSubmit").textContent = authMode === "login" ? "Войти в BazCord" : "Зарегистрироваться";
+ $("authToggleText").textContent = authMode === "login" ? "Впервые здесь?" : "Уже есть аккаунт?";
+ $("authToggle").textContent = authMode === "login" ? "Создать аккаунт" : "Войти";
+}
+$("authForm").addEventListener("submit",async function(event){
+ event.preventDefault();
+ try{
+  const result = await api(authMode === "login" ? "/login" : "/register",{
+   method:"POST",body:JSON.stringify({username:$("authUsername").value.trim(),password:$("authPassword").value})
+  });
+  token = result.access_token; localStorage.setItem("bazcord_token",token);
+  me = result.user; closeModal("authModal"); await initialize();
+ }catch(error){toast(error.message);}
+});
+async function initialize(){
+ try{
+  me = await api("/me"); rememberUser(me); updateOwnProfile();
+  closeModal("authModal");
+  await loadServers(); await loadFriends();
+  connectSocket(); showHome();
+ }catch(error){
+  localStorage.removeItem("bazcord_token");token=null;
+  openModal("authModal");
+ }
+}
+async function logout(){
+ if(socket){socket.onclose=null;socket.close();socket=null;}
+ await leaveVoice();
+ localStorage.removeItem("bazcord_token");token=null;me=null;location.reload();
+}
+function renderServerRail(){
+ $("serverRail").innerHTML = servers.map(function(server){
+  const icon = safeImage(server.icon_url) ? '<img src="'+esc(server.icon_url)+'" alt="">' : esc(server.name.charAt(0).toUpperCase());
+  return '<button class="server-icon '+(currentServer && currentServer.id===server.id?"selected":"")+'" title="'+esc(server.name)+'" onclick="selectServer('+server.id+')">'+icon+'</button>';
+ }).join("");
+}
+async function loadServers(){
+ servers = await api("/servers"); renderServerRail();
+ if(currentServer){
+  const exists = servers.some(function(item){return item.id===currentServer.id;});
+  if(!exists) currentServer = null;
+ }
+ if(!currentServer && servers.length) await selectServer(servers[0].id);
+}
+function renderChannelNavigation(){
+ if(!currentServer){
+  $("channelNavigation").innerHTML = '<div class="channel-category">Твои серверы появятся здесь</div>';
+  return;
+ }
+ const textChannels = currentServer.channels.filter(function(c){return c.type==="text";});
+ const voiceChannels = currentServer.channels.filter(function(c){return c.type==="voice";});
+ let html = '<div class="channel-category"><span>ТЕКСТОВЫЕ</span><button onclick="openModal(\\'channelModal\\')" title="Добавить канал">＋</button></div>';
+ html += textChannels.map(function(c){
+  return '<button class="channel-item '+(currentChannel && currentChannel.id===c.id?"active":"")+'" onclick="selectChannel('+c.id+')"><span class="channel-hash">#</span><span>'+esc(c.name)+'</span></button>';
+ }).join("");
+ html += '<div class="channel-category"><span>ГОЛОСОВЫЕ</span><button onclick="openModal(\\'channelModal\\')">＋</button></div>';
+ html += voiceChannels.map(function(c){
+  return '<button class="channel-item" onclick="joinVoice('+c.id+')"><span class="channel-hash">◖</span><span>'+esc(c.name)+'</span></button>';
+ }).join("");
+ html += '<div class="channel-category">НАВИГАЦИЯ</div><button class="nav-item" onclick="showFriends()"><span class="nav-icon">♙</span><span>Друзья</span></button>';
+ $("channelNavigation").innerHTML = html;
+}
+async function selectServer(serverId){
+ try{
+  currentServer = await api("/servers/"+serverId); currentChannel=null; currentDM=null;
+  rememberMembers(currentServer.members);
+  $("breadcrumb").innerHTML = esc(currentServer.name);
+  $("homePage").hidden=true;$("friendsPage").hidden=true;
+  $("chatPane").hidden=false;$("chatPane").style.display="flex";
+  $("composerWrap").hidden=true;$("messages").innerHTML="";
+  $("chatScroll").querySelector(".welcome-card").style.display="block";
+  renderChannelNavigation();renderServerRail();renderMembers(currentServer.members);
+  $("memberCount").textContent = currentServer.members.length;
+  setActiveNav("");
+ }catch(error){toast(error.message);}
+}
+function rememberMembers(members){(members || []).forEach(rememberUser);}
+function renderMembers(members){
+ $("memberCount").textContent = (members || []).length;
+ const sorted = (members || []).slice().sort(function(a,b){
+  const rank = {online:0,idle:1,dnd:2,offline:3};
+  return (rank[a.status] ?? 4)-(rank[b.status] ?? 4);
+ });
+ $("membersList").innerHTML = sorted.map(function(user){
+  rememberUser(user);
+  return '<button class="member-row" onclick="viewProfile('+user.id+')">'+avatarMarkup(user)+'<span class="member-meta"><span class="member-name '+fontClass(user)+'">'+esc(displayName(user))+'</span><span class="member-status">@'+esc(user.username)+'</span></span><i class="status-dot '+esc(user.status)+'"></i></button>';
+ }).join("");
+}
+async function createServer(){
+ const name = $("newServerName").value.trim();
+ if(!name)return toast("Введи название сервера");
+ try{
+  const server = await api("/servers",{method:"POST",body:JSON.stringify({name:name})});
+  closeModal("serverModal");$("newServerName").value="";
+  currentServer=null;await loadServers();await selectServer(server.id);toast("Сервер создан");
+ }catch(error){toast(error.message);}
+}
+async function createChannel(){
+ if(!currentServer)return toast("Сначала выбери сервер");
+ const name=$("newChannelName").value.trim();if(!name)return toast("Введи название канала");
+ try{
+  await api("/servers/"+currentServer.id+"/channels",{method:"POST",body:JSON.stringify({name:name,type:$("newChannelType").value})});
+  closeModal("channelModal");$("newChannelName").value="";await selectServer(currentServer.id);toast("Канал создан");
+ }catch(error){toast(error.message);}
+}
+async function selectChannel(channelId){
+ const channel = currentServer && currentServer.channels.find(function(item){return item.id===channelId;});
+ if(!channel || channel.type!=="text")return;
+ currentChannel=channel;currentDM=null;
+ $("breadcrumb").innerHTML = esc(currentServer.name)+' <span style="color:#65718a">/</span> <strong># '+esc(channel.name)+'</strong>';
+ $("homePage").hidden=true;$("friendsPage").hidden=true;$("chatPane").hidden=false;$("chatPane").style.display="flex";
+ $("composerWrap").hidden=false;$("messageInput").placeholder="Написать в #"+channel.name;
+ $("chatScroll").querySelector(".welcome-card").style.display="none";
+ renderChannelNavigation();await loadMessages();
+}
+async function loadMessages(){
+ if(!currentChannel)return;
+ const id=currentChannel.id;
+ try{
+  const rows=await api("/channels/"+id+"/messages?limit=75");
+  if(!currentChannel || currentChannel.id!==id)return;
+  $("messages").innerHTML="";rows.forEach(renderMessage);
+  $("chatScroll").scrollTop=$("chatScroll").scrollHeight;
+ }catch(error){toast(error.message);}
+}
+function renderMessage(message){
+ const list=$("messages");if(list.querySelector('[data-message-id="'+message.id+'"]'))return;
+ const user=message.user || {};rememberUser(user);
+ const item=document.createElement("article");item.className="message";item.dataset.messageId=message.id;
+ const date=new Date(message.created_at);
+ item.innerHTML = avatarMarkup(user);
+ const body=document.createElement("div");body.className="message-body";
+ const head=document.createElement("div");head.className="message-head";
+ const name=document.createElement("span");name.className="message-name "+fontClass(user);name.textContent=displayName(user);name.style.color=safeColor(user.accent_color);name.onclick=function(){viewProfile(user.id);};
+ const handle=document.createElement("span");handle.className="message-handle";handle.textContent="@"+(user.username || "user");
+ const time=document.createElement("span");time.className="message-time";time.textContent=date.toLocaleString();
+ head.append(name,handle,time);
+ const content=document.createElement("div");content.className="message-text";content.textContent=message.content;
+ body.append(head,content);item.appendChild(body);
+ const avatar=item.querySelector(".avatar");avatar.style.setProperty("--user-accent",safeColor(user.accent_color));avatar.style.cursor="pointer";avatar.onclick=function(){viewProfile(user.id);};
+ list.appendChild(item);$("chatScroll").scrollTop=$("chatScroll").scrollHeight;
+}
+function sendMessage(){
+ const input=$("messageInput");const content=input.value.trim();if(!content)return;
+ if(!socket || socket.readyState!==WebSocket.OPEN)return toast("Нет соединения с BazCord");
+ if(currentChannel)socket.send(JSON.stringify({event:"channel_message",channel_id:currentChannel.id,content:content}));
+ else if(currentDM)socket.send(JSON.stringify({event:"dm_message",dm_id:currentDM.id,content:content}));
+ else return;
+ input.value="";
+}
+$("messageInput").addEventListener("keydown",function(event){if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();sendMessage();}});
+function insertEmoji(){$("messageInput").value+=" 😀";$("messageInput").focus();}
+function showHome(){
+ currentServer=null;currentChannel=null;currentDM=null;
+ $("homePage").hidden=false;$("friendsPage").hidden=true;$("chatPane").hidden=true;$("chatPane").style.display="none";
+ $("breadcrumb").innerHTML="<strong>Главная</strong>";$("membersList").innerHTML='<div class="small-muted" style="padding:8px">Открой сервер, чтобы увидеть участников.</div>';
+ $("memberCount").textContent="0";renderChannelNavigation();renderServerRail();setActiveNav("homeRail");
+}
+function showFriends(){
+ currentChannel=null;currentDM=null;currentServer=null;
+ $("homePage").hidden=true;$("friendsPage").hidden=false;$("chatPane").hidden=true;$("chatPane").style.display="none";
+ $("breadcrumb").innerHTML="<strong>Друзья</strong>";$("membersList").innerHTML='<div class="small-muted" style="padding:8px">Список твоих друзей открыт слева.</div>';
+ $("memberCount").textContent="0";renderChannelNavigation();renderServerRail();setActiveNav("friendsNav");loadFriends();
+}
+async function loadFriends(){
+ if(!token)return;
+ try{friends=await api("/friends");friends.forEach(function(f){rememberUser(f.user);});renderFriends();}
+ catch(error){toast(error.message);}
+}
+function friendCard(friend,mode){
+ const user=friend.user || {};
+ let action="";
+ if(mode==="incoming")action='<button onclick="acceptFriend('+friend.request_id+')">Принять</button>';
+ else if(mode==="accepted")action='<button onclick="openDM('+user.id+')">Написать</button>';
+ else action='<span class="small-muted">Ожидание</span>';
+ return '<div class="friend-card">'+avatarMarkup(user)+'<div class="friend-card-info"><strong>'+esc(displayName(user))+'</strong><small>@'+esc(user.username)+'</small></div>'+action+'</div>';
+}
+function renderFriends(){
+ const incoming=friends.filter(function(f){return f.status==="pending"&&f.direction==="incoming";});
+ const accepted=friends.filter(function(f){return f.status==="accepted";});
+ const outgoing=friends.filter(function(f){return f.status==="pending"&&f.direction==="outgoing";});
+ $("incomingFriends").innerHTML=incoming.map(function(f){return friendCard(f,"incoming");}).join("") || '<div class="empty-state">Новых заявок пока нет.</div>';
+ $("acceptedFriends").innerHTML=accepted.map(function(f){return friendCard(f,"accepted");}).join("") || '<div class="empty-state">Пока пусто. Добавь первого друга.</div>';
+ $("outgoingFriends").innerHTML=outgoing.map(function(f){return friendCard(f,"outgoing");}).join("") || '<div class="empty-state">Отправленных заявок нет.</div>';
+}
+async function sendFriendRequest(){
+ const username=$("friendUsername").value.trim();
+ if(!username)return toast("Введи @username");
+ try{await api("/friends/request",{method:"POST",body:JSON.stringify({username:username})});closeModal("friendModal");$("friendUsername").value="";await loadFriends();toast("Заявка отправлена");}
+ catch(error){toast(error.message);}
+}
+async function acceptFriend(requestId){
+ try{await api("/friends/accept",{method:"POST",body:JSON.stringify({request_id:requestId})});await loadFriends();toast("Теперь вы друзья");}
+ catch(error){toast(error.message);}
+}
+async function openDM(friendId){
+ try{
+  const dm=await api("/dm/"+friendId,{method:"POST"});currentDM=dm;currentChannel=null;currentServer=null;
+  const friend=friends.find(function(f){return f.user.id===friendId;});
+  const other=friend?friend.user:userCache.get(friendId);
+  $("breadcrumb").innerHTML = "Личные сообщения <span style='color:#65718a'>/</span> <strong>"+esc(displayName(other))+"</strong>";
+  $("homePage").hidden=true;$("friendsPage").hidden=true;$("chatPane").hidden=false;$("chatPane").style.display="flex";
+  $("composerWrap").hidden=false;$("messageInput").placeholder="Сообщение для "+displayName(other);
+  $("chatScroll").querySelector(".welcome-card").style.display="none";$("messages").innerHTML="";
+  renderChannelNavigation();renderServerRail();
+  const messages=await api("/dm/"+dm.id+"/messages?limit=75");messages.forEach(renderMessage);
+ }catch(error){toast(error.message);}
+}
+function openProfileEditor(){
+ if(!me)return;
+ $("pfDisplayName").value=me.display_name || "";
+ $("pfUsername").value=me.username || "";
+ $("pfAvatar").value=me.avatar_url || "";
+ $("pfBanner").value=me.banner_url || "";
+ $("pfPronouns").value=me.pronouns || "";
+ $("pfBio").value=me.bio || "";
+ $("pfFont").value=fontNames.includes(me.name_font)?me.name_font:"sans";
+ $("pfDecoration").value=me.decoration || "none";
+ $("pfEffect").value=me.profile_effect || "none";
+ $("pfAccent").value=safeColor(me.accent_color);
+ $("pfStatus").value=me.status || "online";
+ updateProfilePreview();openModal("profileEditorModal");
+}
+function updateProfilePreview(){
+ const user={
+  display_name:$("pfDisplayName").value.trim() || me?.display_name || me?.username || "Твоё имя",
+  username:$("pfUsername").value.trim() || "username",
+  avatar_url:$("pfAvatar").value.trim(),
+  banner_url:$("pfBanner").value.trim(),
+  pronouns:$("pfPronouns").value.trim(),
+  bio:$("pfBio").value.trim(),
+  name_font:$("pfFont").value,
+  decoration:$("pfDecoration").value,
+  accent_color:$("pfAccent").value,
+  profile_effect:$("pfEffect").value
+ };
+ $("previewName").textContent=user.display_name;$("previewName").className="profile-card-name "+fontClass(user);$("previewName").style.color=safeColor(user.accent_color);
+ $("previewHandle").textContent="@"+user.username;$("previewPronouns").textContent=user.pronouns;
+ $("previewBio").textContent=user.bio || "Здесь будет твоя биография.";
+ $("previewBanner").style.backgroundImage=safeImage(user.banner_url)?"url('"+safeImage(user.banner_url).replace(/'/g,"%27")+"')":"linear-gradient(120deg,"+safeColor(user.accent_color)+",#242c55)";
+ $("previewAvatar").className="avatar profile-card-avatar deco-"+user.decoration;$("previewAvatar").style.setProperty("--user-accent",safeColor(user.accent_color));
+ $("previewAvatar").innerHTML=safeImage(user.avatar_url)?'<img src="'+esc(user.avatar_url)+'" alt="">':esc(user.display_name.charAt(0).toUpperCase())+(decorationMarks[user.decoration]?'<span class="deco-mark">'+decorationMarks[user.decoration]+'</span>':"");
+ const card=$("profilePreview");card.style.boxShadow=user.profile_effect==="glow"?"0 0 32px "+safeColor(user.accent_color)+"44":"none";
+ card.style.background=user.profile_effect==="gradient"?"linear-gradient(145deg,#1b2030,"+safeColor(user.accent_color)+"22)":user.profile_effect==="aurora"?"linear-gradient(140deg,#17263a,#25324a,#27213d)":"#111620";
+}
+["pfDisplayName","pfUsername","pfAvatar","pfBanner","pfPronouns","pfBio","pfFont","pfDecoration","pfEffect","pfAccent"].forEach(function(id){
+ $(id).addEventListener("input",updateProfilePreview);
+});
+async function saveProfile(){
+ const payload={
+  display_name:$("pfDisplayName").value.trim() || null,
+  username:$("pfUsername").value.trim(),
+  avatar_url:$("pfAvatar").value.trim() || null,
+  banner_url:$("pfBanner").value.trim() || null,
+  pronouns:$("pfPronouns").value.trim() || null,
+  bio:$("pfBio").value.trim() || null,
+  name_font:$("pfFont").value,
+  decoration:$("pfDecoration").value,
+  profile_effect:$("pfEffect").value,
+  accent_color:$("pfAccent").value,
+  status:$("pfStatus").value
+ };
+ try{
+  me=await api("/me",{method:"PATCH",body:JSON.stringify(payload)});
+  rememberUser(me);updateOwnProfile();closeModal("profileEditorModal");toast("Профиль сохранён");
+  if(currentServer)await selectServer(currentServer.id);
+  if(!currentServer)showHome();
+ }catch(error){toast(error.message);}
+}
+async function viewProfile(userId){
+ let user=userCache.get(Number(userId));
+ if(!user)return;
+ rememberUser(user);
+ $("viewBanner").style.backgroundImage=safeImage(user.banner_url)?"url('"+safeImage(user.banner_url).replace(/'/g,"%27")+"')":"linear-gradient(120deg,"+safeColor(user.accent_color)+",#242c55)";
+ $("viewAvatar").className="avatar profile-card-avatar deco-"+(user.decoration || "none");
+ $("viewAvatar").style.setProperty("--user-accent",safeColor(user.accent_color));
+ $("viewAvatar").innerHTML=safeImage(user.avatar_url)?'<img src="'+esc(user.avatar_url)+'" alt="">':esc(displayName(user).charAt(0).toUpperCase())+(decorationMarks[user.decoration]?'<span class="deco-mark">'+decorationMarks[user.decoration]+'</span>':"");
+ $("viewName").textContent=displayName(user);$("viewName").className="profile-card-name "+fontClass(user);$("viewName").style.color=safeColor(user.accent_color);
+ $("viewHandle").textContent="@"+user.username;$("viewPronouns").textContent=user.pronouns || "";
+ $("viewBio").textContent=user.bio || "Пользователь пока ничего не рассказал о себе.";
+ $("viewStatus").textContent=statusNames[user.status] || "Статус неизвестен";
+ const isSelf=me && me.id===user.id;
+ $("viewAddFriend").hidden=isSelf;
+ $("viewAddFriend").onclick=async function(){
+  try{await api("/friends/request",{method:"POST",body:JSON.stringify({username:user.username})});toast("Заявка отправлена");closeModal("profileViewModal");await loadFriends();}
+  catch(error){toast(error.message);}
+ };
+ openModal("profileViewModal");
+}
+function connectSocket(){
+ if(!token)return;
+ clearTimeout(reconnectTimer);
+ if(socket){socket.onclose=null;socket.close();}
+ socket=new WebSocket(WS+"/ws/"+encodeURIComponent(token));
+ socket.onopen=function(){reconnectCount=0;};
+ socket.onmessage=function(event){
+  let data;try{data=JSON.parse(event.data);}catch(error){return;}
+  if(data.event==="new_message" && currentChannel && currentChannel.id===data.channel_id)renderMessage(data.message);
+  else if(data.event==="new_dm_message" && currentDM && currentDM.id===data.dm_id)renderMessage(data.message);
+  else if(data.event==="presence"){
+   const member=userCache.get(Number(data.user_id));
+   if(member){member.status=data.status;if(currentServer)renderMembers(currentServer.members);}
+   if(currentServer){const serverMember=currentServer.members.find(function(item){return item.id===data.user_id;});if(serverMember){serverMember.status=data.status;renderMembers(currentServer.members);}}
+  }else if(data.event==="voice_state"){(data.members || []).forEach(function(id){createPeer(id,true);});}
+  else if(data.event==="voice_user_joined"){createPeer(data.user_id,false);}
+  else if(data.event==="voice_user_left"){closePeer(data.user_id);}
+  else if(data.event==="webrtc_signal"){receiveSignal(data.from_user,data.signal);}
+ };
+ socket.onclose=function(){
+  if(token){const delay=Math.min(1000*Math.pow(2,reconnectCount++),15000);reconnectTimer=setTimeout(connectSocket,delay);}
+ };
+ socket.onerror=function(){if(socket)socket.close();};
+}
+const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
+async function joinVoice(channelId){
+ try{
+  if(!socket || socket.readyState!==WebSocket.OPEN)return toast("Нет соединения с сервером");
+  if(voiceChannel)await leaveVoice();
+  localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+  voiceChannel=channelId;
+  socket.send(JSON.stringify({event:"voice_join",channel_id:channelId}));
+  const channel=currentServer.channels.find(function(item){return item.id===channelId;});
+  const holder=document.createElement("div");holder.className="voice-live";holder.id="voiceLive";
+  holder.innerHTML="<strong>● Голос подключён</strong><div>"+esc(channel?channel.name:"Голосовой канал")+"</div><button onclick='toggleMute()' id='muteButton'>🎙️ Микрофон</button><button onclick='leaveVoice()'>Отключиться</button>";
+  const old=$("voiceLive");if(old)old.remove();$("channelNavigation").appendChild(holder);
+  toast("Ты подключился к голосовому каналу");
+ }catch(error){toast("Не удалось включить микрофон: "+error.message);}
+}
+function sendSignal(targetId,signal){
+ if(socket && socket.readyState===WebSocket.OPEN && voiceChannel!==null){
+  socket.send(JSON.stringify({event:"webrtc_signal",channel_id:voiceChannel,target_id:targetId,signal:signal}));
+ }
+}
+async function createPeer(userId,initiator){
+ if(peers.has(userId)||!localStream)return;
+ const pc=new RTCPeerConnection(rtcConfig);peers.set(userId,pc);
+ localStream.getTracks().forEach(function(track){pc.addTrack(track,localStream);});
+ pc.onicecandidate=function(event){if(event.candidate)sendSignal(userId,{type:"ice-candidate",candidate:event.candidate});};
+ pc.ontrack=function(event){
+  let audio=document.getElementById("audio-"+userId);
+  if(!audio){audio=document.createElement("audio");audio.id="audio-"+userId;audio.autoplay=true;audio.playsInline=true;document.body.appendChild(audio);}
+  audio.srcObject=event.streams[0];audio.play().catch(function(){});
+ };
+ if(initiator){const offer=await pc.createOffer();await pc.setLocalDescription(offer);sendSignal(userId,{type:"offer",sdp:pc.localDescription});}
+}
+async function receiveSignal(userId,signal){
+ try{
+  let pc=peers.get(userId);
+  if(signal.type==="offer"){
+   if(!pc)await createPeer(userId,false);pc=peers.get(userId);
+   await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+   const answer=await pc.createAnswer();await pc.setLocalDescription(answer);sendSignal(userId,{type:"answer",sdp:pc.localDescription});
+  }else if(signal.type==="answer"&&pc){await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));}
+  else if(signal.type==="ice-candidate"&&pc){await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));}
+ }catch(error){console.error("BazCord WebRTC signal:",error);}
+}
+function closePeer(userId){
+ const pc=peers.get(userId);if(pc)pc.close();peers.delete(userId);
+ const audio=document.getElementById("audio-"+userId);if(audio)audio.remove();
+}
+function toggleMute(){
+ if(!localStream)return;
+ const track=localStream.getAudioTracks()[0];if(!track)return;
+ track.enabled=!track.enabled;
+ $("muteButton").textContent=track.enabled?"🎙️ Микрофон":"🔇 Микрофон выключен";
+}
+async function leaveVoice(){
+ if(voiceChannel!==null && socket && socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({event:"voice_leave",channel_id:voiceChannel}));
+ peers.forEach(function(pc,id){closePeer(id);});
+ if(localStream)localStream.getTracks().forEach(function(track){track.stop();});
+ localStream=null;voiceChannel=null;
+ document.querySelectorAll("audio[id^='audio-']").forEach(function(audio){audio.remove();});
+ const holder=$("voiceLive");if(holder)holder.remove();
+}
+if(token)initialize();else openModal("authModal");
+</script>
+</body>
+</html>
