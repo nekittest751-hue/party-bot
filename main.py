@@ -462,7 +462,12 @@ async def upload_file(file: UploadFile = File(...), user: User = Depends(current
     content_type = (file.content_type or mimetypes.guess_type(file.filename or "")[0] or "").lower()
     if content_type not in ALLOWED_UPLOAD_TYPES:
         raise HTTPException(status_code=415, detail="This file type is not supported")
-    suffix = Path(file.filename or "").suffix.lower()[:10]
+    safe_suffixes = {
+        "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif",
+        "application/pdf": ".pdf", "text/plain": ".txt", "application/zip": ".zip",
+        "audio/mpeg": ".mp3", "video/mp4": ".mp4",
+    }
+    suffix = safe_suffixes[content_type]
     data = await file.read(MAX_UPLOAD_SIZE + 1)
     if not data:
         raise HTTPException(status_code=400, detail="Empty file")
@@ -608,7 +613,7 @@ async def create_dm_message(dm_id: int, data: MessageInput, user: User = Depends
     session.refresh(message)
     add_attachments(session, data.attachments, dm_message_id=message.id)
     session.commit()
-    payload = {"event": "new_dm_message", "dm_id": dm_id, "message": serialize_message(session, message, user, True)}
+    payload = {"event": "new_dm_message", "dm_id": dm_id, "message": serialize_message(session, message, session.get(User, message.user_id), True)}
     await hub.broadcast({dm.user1_id, dm.user2_id}, payload)
     return payload["message"]
 
@@ -640,6 +645,10 @@ async def delete_dm_message(dm_id: int, message_id: int, user: User = Depends(cu
         raise HTTPException(status_code=404, detail="Message not found")
     if message.user_id != user.id:
         raise HTTPException(status_code=403, detail="You can only delete your own messages")
+    for attachment in session.exec(select(Attachment).where(Attachment.dm_message_id == message_id)).all():
+        session.delete(attachment)
+    for reaction in session.exec(select(DMReaction).where(DMReaction.dm_message_id == message_id)).all():
+        session.delete(reaction)
     session.delete(message)
     session.commit()
     await hub.broadcast({dm.user1_id, dm.user2_id}, {"event": "dm_message_deleted", "dm_id": dm_id, "message_id": message_id})
@@ -660,7 +669,7 @@ async def react_dm_message(dm_id: int, message_id: int, data: ReactionInput, use
     else:
         session.add(DMReaction(dm_message_id=message_id, user_id=user.id, emoji=data.emoji))
     session.commit()
-    payload = {"event": "dm_message_updated", "dm_id": dm_id, "message": serialize_message(session, message, user, True)}
+    payload = {"event": "dm_message_updated", "dm_id": dm_id, "message": serialize_message(session, message, session.get(User, message.user_id), True)}
     await hub.broadcast({dm.user1_id, dm.user2_id}, payload)
     return payload["message"]
 
@@ -809,6 +818,10 @@ async def delete_channel_message(channel_id: int, message_id: int, user: User = 
     is_owner = session.get(Server, channel.server_id).owner_id == user.id
     if message.user_id != user.id and not is_owner:
         raise HTTPException(status_code=403, detail="You cannot delete this message")
+    for attachment in session.exec(select(Attachment).where(Attachment.message_id == message_id)).all():
+        session.delete(attachment)
+    for reaction in session.exec(select(MessageReaction).where(MessageReaction.message_id == message_id)).all():
+        session.delete(reaction)
     session.delete(message)
     session.commit()
     await broadcast_channel(session, channel, {"event": "message_deleted", "channel_id": channel_id, "message_id": message_id})
@@ -890,7 +903,10 @@ def join_invite(code: str, user: User = Depends(current_user), session: Session 
     invite = session.exec(select(ServerInvite).where(ServerInvite.code == code)).first()
     if not invite:
         raise HTTPException(status_code=404, detail="Invite not found")
-    if invite.expires_at and invite.expires_at < datetime.now(timezone.utc):
+    expires_at = invite.expires_at
+    if expires_at and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at and expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=410, detail="Invite expired")
     if invite.max_uses and invite.uses >= invite.max_uses:
         raise HTTPException(status_code=410, detail="Invite has reached its use limit")
