@@ -1,0 +1,112 @@
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Optional
+from sqlalchemy import Column, JSON, String, UniqueConstraint, Index
+from sqlmodel import SQLModel, Field
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+class UserStatus(str, Enum):
+    ONLINE="online"; IDLE="idle"; DND="dnd"; OFFLINE="offline"
+class ChannelType(str, Enum):
+    TEXT="text"; VOICE="voice"
+class FriendStatus(str, Enum):
+    PENDING="pending"; ACCEPTED="accepted"
+
+class User(SQLModel, table=True):
+    __tablename__="users"
+    id: Optional[int]=Field(default=None, primary_key=True)
+    username: str=Field(sa_column=Column(String(32), unique=True, index=True, nullable=False))
+    tag: str=Field(default="0000", max_length=4)
+    password_hash: str
+    avatar_url: Optional[str]=None
+    status: UserStatus=Field(default=UserStatus.OFFLINE)
+    bio: Optional[str]=Field(default=None, max_length=190)
+    created_at: datetime=Field(default_factory=utc_now)
+
+class Server(SQLModel, table=True):
+    __tablename__="servers"
+    id: Optional[int]=Field(default=None, primary_key=True)
+    name: str=Field(max_length=100)
+    owner_id: int=Field(foreign_key="users.id", index=True)
+    icon_url: Optional[str]=None
+    created_at: datetime=Field(default_factory=utc_now)
+
+class ServerMember(SQLModel, table=True):
+    __tablename__="server_members"
+    __table_args__=(UniqueConstraint("server_id","user_id"),)
+    id: Optional[int]=Field(default=None, primary_key=True)
+    server_id: int=Field(foreign_key="servers.id", index=True)
+    user_id: int=Field(foreign_key="users.id", index=True)
+    joined_at: datetime=Field(default_factory=utc_now)
+
+class Channel(SQLModel, table=True):
+    __tablename__="channels"
+    id: Optional[int]=Field(default=None, primary_key=True)
+    server_id: int=Field(foreign_key="servers.id", index=True)
+    name: str=Field(max_length=100)
+    type: ChannelType=Field(default=ChannelType.TEXT)
+    position: int=Field(default=0)
+    created_at: datetime=Field(default_factory=utc_now)
+
+class Role(SQLModel, table=True):
+    __tablename__="roles"
+    id: Optional[int]=Field(default=None, primary_key=True)
+    server_id: int=Field(foreign_key="servers.id", index=True)
+    name: str=Field(max_length=50)
+    color: str=Field(default="#99aab5", max_length=7)
+    permissions: dict=Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+
+class UserRole(SQLModel, table=True):
+    __tablename__="user_roles"
+    __table_args__=(UniqueConstraint("user_id","role_id"),)
+    id: Optional[int]=Field(default=None, primary_key=True)
+    user_id: int=Field(foreign_key="users.id", index=True)
+    role_id: int=Field(foreign_key="roles.id", index=True)
+
+class Message(SQLModel, table=True):
+    __tablename__="messages"
+    __table_args__=(Index("ix_messages_channel_created","channel_id","created_at"),)
+    id: Optional[int]=Field(default=None, primary_key=True)
+    channel_id: int=Field(foreign_key="channels.id", index=True)
+    user_id: int=Field(foreign_key="users.id", index=True)
+    content: str=Field(max_length=4000)
+    created_at: datetime=Field(default_factory=utc_now)
+
+class Friend(SQLModel, table=True):
+    __tablename__="friends"
+    __table_args__=(UniqueConstraint("user_id","friend_id"),)
+    id: Optional[int]=Field(default=None, primary_key=True)
+    user_id: int=Field(foreign_key="users.id", index=True)
+    friend_id: int=Field(foreign_key="users.id", index=True)
+    status: FriendStatus=Field(default=FriendStatus.PENDING)
+    created_at: datetime=Field(default_factory=utc_now)
+
+class DM(SQLModel, table=True):
+    __tablename__="direct_messages"
+    __table_args__=(UniqueConstraint("user1_id","user2_id"),)
+    id: Optional[int]=Field(default=None, primary_key=True)
+    user1_id: int=Field(foreign_key="users.id", index=True)
+    user2_id: int=Field(foreign_key="users.id", index=True)
+    created_at: datetime=Field(default_factory=utc_now)
+
+class DMMessage(SQLModel, table=True):
+    __tablename__="dm_messages"
+    __table_args__=(Index("ix_dm_messages_dm_created","dm_id","created_at"),)
+    id: Optional[int]=Field(default=None, primary_key=True)
+    dm_id: int=Field(foreign_key="direct_messages.id", index=True)
+    user_id: int=Field(foreign_key="users.id", index=True)
+    content: str=Field(max_length=4000)
+    created_at: datetime=Field(default_factory=utc_now)
+
+class Attachment(SQLModel, table=True):
+    __tablename__="attachments"
+    id: Optional[int]=Field(default=None, primary_key=True)
+    message_id: Optional[int]=Field(default=None, foreign_key="messages.id", index=True)
+    dm_message_id: Optional[int]=Field(default=None, foreign_key="dm_messages.id", index=True)
+    filename: str=Field(max_length=255)
+    file_url: str
+    content_type: Optional[str]=None
+    size: int=Field(default=0)
+    created_at: datetime=Field(default_factory=utc_now)
