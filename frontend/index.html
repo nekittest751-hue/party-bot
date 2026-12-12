@@ -522,6 +522,7 @@ async function loadServers(){
  }
  if(!currentServer && servers.length) await selectServer(servers[0].id);
 }
+function openCreateChannel(){openModal("channelModal");}
 function renderChannelNavigation(){
  if(!currentServer){
   $("channelNavigation").innerHTML = '<div class="channel-category">Твои серверы появятся здесь</div>';
@@ -529,11 +530,11 @@ function renderChannelNavigation(){
  }
  const textChannels = currentServer.channels.filter(function(c){return c.type==="text";});
  const voiceChannels = currentServer.channels.filter(function(c){return c.type==="voice";});
- let html = '<div class="channel-category"><span>ТЕКСТОВЫЕ</span><button onclick="openModal(\\'channelModal\\')" title="Добавить канал">＋</button></div>';
+ let html = '<div class="channel-category"><span>ТЕКСТОВЫЕ</span><button onclick="openCreateChannel()" title="Добавить канал">＋</button></div>';
  html += textChannels.map(function(c){
   return '<button class="channel-item '+(currentChannel && currentChannel.id===c.id?"active":"")+'" onclick="selectChannel('+c.id+')"><span class="channel-hash">#</span><span>'+esc(c.name)+'</span></button>';
  }).join("");
- html += '<div class="channel-category"><span>ГОЛОСОВЫЕ</span><button onclick="openModal(\\'channelModal\\')">＋</button></div>';
+ html += '<div class="channel-category"><span>ГОЛОСОВЫЕ</span><button onclick="openCreateChannel()">＋</button></div>';
  html += voiceChannels.map(function(c){
   return '<button class="channel-item" onclick="joinVoice('+c.id+')"><span class="channel-hash">◖</span><span>'+esc(c.name)+'</span></button>';
  }).join("");
