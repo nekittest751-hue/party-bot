@@ -1,0 +1,6 @@
+fastapi==0.115.12
+uvicorn[standard]==0.34.0
+sqlmodel==0.0.24
+sqlalchemy==2.0.40
+python-jose[cryptography]==3.4.0
+psycopg2-binary==2.9.10
