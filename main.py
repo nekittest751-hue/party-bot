@@ -252,7 +252,7 @@ def serialize_message(session: Session, message, author: User, is_dm: bool = Fal
         "reply": reply,
         "attachments": [file_payload(item) for item in attachments],
         "reactions": [
-            {"emoji": emoji, "count": len(ids), "me": viewer_id is not None and viewer_id in ids}
+            {"emoji": emoji, "count": len(ids), "users": sorted(ids), "me": viewer_id is not None and viewer_id in ids}
             for emoji, ids in grouped.items()
         ],
     }
@@ -467,7 +467,7 @@ def detect_image_type(data: bytes) -> Optional[str]:
         return "image/gif"
     if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
-    if len(data) >= 12 and data[4:8] == b"ftyp" and data[8:12] in (b"avif", b"avis"):
+    if len(data) >= 16 and data[4:8] == b"ftyp" and (b"avif" in data[8:64] or b"avis" in data[8:64]):
         return "image/avif"
     return None
 
