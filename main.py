@@ -44,7 +44,7 @@ UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MAX_UPLOAD_SIZE = 12 * 1024 * 1024
 ALLOWED_UPLOAD_TYPES = {
-    "image/png", "image/jpeg", "image/webp", "image/gif",
+    "image/png", "image/jpeg", "image/webp", "image/gif", "image/avif",
     "application/pdf", "text/plain", "application/zip",
     "audio/mpeg", "video/mp4"
 }
@@ -457,22 +457,50 @@ def update_me(data: ProfileInput, user: User = Depends(current_user), session: S
     return public_user(user)
 
 
+def detect_image_type(data: bytes) -> Optional[str]:
+    """Identify common image formats from their signatures, not the browser MIME hint."""
+    if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        return "image/png"
+    if data.startswith(b"\\xff\\xd8\\xff"):
+        return "image/jpeg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if len(data) >= 12 and data[4:8] == b"ftyp" and data[8:12] in (b"avif", b"avis"):
+        return "image/avif"
+    return None
+
+
 @app.post("/upload")
 async def upload_file(file: UploadFile = File(...), user: User = Depends(current_user)):
-    content_type = (file.content_type or mimetypes.guess_type(file.filename or "")[0] or "").lower()
-    if content_type not in ALLOWED_UPLOAD_TYPES:
-        raise HTTPException(status_code=415, detail="This file type is not supported")
-    safe_suffixes = {
-        "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif",
-        "application/pdf": ".pdf", "text/plain": ".txt", "application/zip": ".zip",
-        "audio/mpeg": ".mp3", "video/mp4": ".mp4",
-    }
-    suffix = safe_suffixes[content_type]
+    declared_type = (file.content_type or mimetypes.guess_type(file.filename or "")[0] or "").lower()
     data = await file.read(MAX_UPLOAD_SIZE + 1)
     if not data:
         raise HTTPException(status_code=400, detail="Empty file")
     if len(data) > MAX_UPLOAD_SIZE:
         raise HTTPException(status_code=413, detail="Maximum file size is 12 MB")
+
+    # Mobile galleries sometimes label a valid image as application/octet-stream.
+    # Prefer the actual image signature whenever it is recognized.
+    image_type = detect_image_type(data)
+    if image_type:
+        content_type = image_type
+    elif declared_type in ALLOWED_UPLOAD_TYPES and not declared_type.startswith("image/"):
+        content_type = declared_type
+    else:
+        raise HTTPException(
+            status_code=415,
+            detail="Формат не поддерживается. Используй PNG, JPG, WebP, GIF или AVIF."
+        )
+
+    safe_suffixes = {
+        "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+        "image/gif": ".gif", "image/avif": ".avif",
+        "application/pdf": ".pdf", "text/plain": ".txt", "application/zip": ".zip",
+        "audio/mpeg": ".mp3", "video/mp4": ".mp4",
+    }
+    suffix = safe_suffixes[content_type]
     stored_name = secrets.token_hex(16) + suffix
     (UPLOAD_DIR / stored_name).write_bytes(data)
     return {
@@ -633,7 +661,7 @@ async def edit_dm_message(dm_id: int, message_id: int, data: MessageEdit, user: 
     session.add(message)
     session.commit()
     session.refresh(message)
-    payload = {"event": "dm_message_updated", "dm_id": dm_id, "message": serialize_message(session, message, session.get(User, message.user_id), True)}
+    payload = {"event": "dm_message_updated", "dm_id": dm_id, "message": serialize_message(session, message, session.get(User, message.user_id), True, user.id)}
     dm = session.get(DM, dm_id)
     await hub.broadcast({dm.user1_id, dm.user2_id}, payload)
     return payload["message"]
@@ -674,7 +702,7 @@ async def react_dm_message(dm_id: int, message_id: int, data: ReactionInput, use
     else:
         session.add(DMReaction(dm_message_id=message_id, user_id=user.id, emoji=data.emoji))
     session.commit()
-    payload = {"event": "dm_message_updated", "dm_id": dm_id, "message": serialize_message(session, message, session.get(User, message.user_id), True)}
+    payload = {"event": "dm_message_updated", "dm_id": dm_id, "message": serialize_message(session, message, session.get(User, message.user_id), True, user.id)}
     await hub.broadcast({dm.user1_id, dm.user2_id}, payload)
     return payload["message"]
 
@@ -761,6 +789,22 @@ def update_channel(channel_id: int, data: ChannelUpdate, user: User = Depends(cu
 def delete_channel(channel_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
     channel = require_channel(session, channel_id, user.id)
     require_server_owner(session, channel.server_id, user.id)
+
+    messages = session.exec(select(Message).where(Message.channel_id == channel_id)).all()
+    message_ids = [message.id for message in messages]
+    if message_ids:
+        # Clear reply references before deleting the parent messages.
+        replies = session.exec(select(Message).where(Message.reply_to_id.in_(message_ids))).all()
+        for reply in replies:
+            reply.reply_to_id = None
+            session.add(reply)
+        for attachment in session.exec(select(Attachment).where(Attachment.message_id.in_(message_ids))).all():
+            session.delete(attachment)
+        for reaction in session.exec(select(MessageReaction).where(MessageReaction.message_id.in_(message_ids))).all():
+            session.delete(reaction)
+        for message in messages:
+            session.delete(message)
+
     session.delete(channel)
     session.commit()
     return {"success": True}
@@ -852,7 +896,7 @@ async def react_channel_message(channel_id: int, message_id: int, data: Reaction
     else:
         session.add(MessageReaction(message_id=message_id, user_id=user.id, emoji=data.emoji))
     session.commit()
-    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, session.get(User, message.user_id))}
+    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, session.get(User, message.user_id), False, user.id)}
     await broadcast_channel(session, channel, payload)
     return payload["message"]
 
@@ -871,7 +915,7 @@ async def pin_channel_message(channel_id: int, message_id: int, user: User = Dep
         session.add(message)
         session.commit()
         session.refresh(message)
-    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, session.get(User, message.user_id))}
+    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, session.get(User, message.user_id), False, user.id)}
     await broadcast_channel(session, channel, payload)
     return payload["message"]
 
