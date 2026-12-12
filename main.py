@@ -621,7 +621,7 @@ async def create_dm_message(dm_id: int, data: MessageInput, user: User = Depends
 
 
 @app.patch("/dm/{dm_id}/messages/{message_id}")
-def edit_dm_message(dm_id: int, message_id: int, data: MessageEdit, user: User = Depends(current_user), session: Session = Depends(get_session)):
+async def edit_dm_message(dm_id: int, message_id: int, data: MessageEdit, user: User = Depends(current_user), session: Session = Depends(get_session)):
     require_dm(session, dm_id, user.id)
     message = session.get(DMMessage, message_id)
     if not message or message.dm_id != dm_id:
