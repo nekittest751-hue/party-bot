@@ -459,9 +459,9 @@ def update_me(data: ProfileInput, user: User = Depends(current_user), session: S
 
 def detect_image_type(data: bytes) -> Optional[str]:
     """Identify common image formats from their signatures, not the browser MIME hint."""
-    if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if data.startswith(bytes.fromhex("89504e470d0a1a0a")):
         return "image/png"
-    if data.startswith(b"\\xff\\xd8\\xff"):
+    if data.startswith(bytes.fromhex("ffd8ff")):
         return "image/jpeg"
     if data.startswith((b"GIF87a", b"GIF89a")):
         return "image/gif"
