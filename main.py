@@ -1,24 +1,27 @@
 import hashlib
 import hmac
 import logging
+import mimetypes
 import os
 import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from jose import JWTError, jwt
 from pydantic import BaseModel, Field
-from sqlalchemy import inspect, text
+from sqlalchemy import inspect, text, func
 from sqlmodel import Session, SQLModel, create_engine, select
 
 from models import (
-    Channel, ChannelType, DM, DMMessage, Friend, FriendStatus,
-    Message, Role, Server, ServerMember, User, UserStatus
+    Attachment, Channel, ChannelType, DM, DMMessage, DMReaction, Friend,
+    FriendStatus, Message, MessageReaction, Role, Server, ServerInvite,
+    ServerMember, User, UserStatus
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -27,51 +30,75 @@ logger = logging.getLogger("bazcord")
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./bazcord.db")
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
-
 engine = create_engine(
     DATABASE_URL,
     connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
     pool_pre_ping=True,
 )
-
 JWT_SECRET = os.getenv("JWT_SECRET")
 if not JWT_SECRET:
     raise RuntimeError("JWT_SECRET environment variable is required")
-
 ALGORITHM = "HS256"
+
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+MAX_UPLOAD_SIZE = 12 * 1024 * 1024
+ALLOWED_UPLOAD_TYPES = {
+    "image/png", "image/jpeg", "image/webp", "image/gif",
+    "application/pdf", "text/plain", "application/zip",
+    "audio/mpeg", "video/mp4"
+}
 PROFILE_FONTS = {"sans", "rounded", "serif", "mono", "display"}
 PROFILE_DECORATIONS = {"none", "sparkle", "crown", "orbit", "flower"}
 PROFILE_EFFECTS = {"none", "glow", "gradient", "aurora"}
 
 
-def migrate_profile_columns():
+def migrate_columns():
     additions = {
-        "display_name": "VARCHAR(48)",
-        "banner_url": "VARCHAR(600)",
-        "pronouns": "VARCHAR(40)",
-        "name_font": "VARCHAR(24) DEFAULT 'sans' NOT NULL",
-        "decoration": "VARCHAR(24) DEFAULT 'none' NOT NULL",
-        "profile_effect": "VARCHAR(24) DEFAULT 'none' NOT NULL",
-        "accent_color": "VARCHAR(7) DEFAULT '#5865f2' NOT NULL",
+        "users": {
+            "display_name": "VARCHAR(48)",
+            "banner_url": "VARCHAR(600)",
+            "pronouns": "VARCHAR(40)",
+            "name_font": "VARCHAR(24) DEFAULT 'sans' NOT NULL",
+            "decoration": "VARCHAR(24) DEFAULT 'none' NOT NULL",
+            "profile_effect": "VARCHAR(24) DEFAULT 'none' NOT NULL",
+            "accent_color": "VARCHAR(7) DEFAULT '#5865f2' NOT NULL",
+        },
+        "servers": {"description": "VARCHAR(500)"},
+        "channels": {"topic": "VARCHAR(300)"},
+        "messages": {
+            "reply_to_id": "INTEGER",
+            "pinned": "BOOLEAN DEFAULT FALSE NOT NULL",
+            "edited_at": "TIMESTAMP",
+        },
+        "dm_messages": {
+            "reply_to_id": "INTEGER",
+            "edited_at": "TIMESTAMP",
+        },
     }
     with engine.begin() as connection:
-        columns = {column["name"] for column in inspect(connection).get_columns("users")}
-        for column_name, declaration in additions.items():
-            if column_name not in columns:
-                connection.execute(text(
-                    "ALTER TABLE users ADD COLUMN " + column_name + " " + declaration
-                ))
+        inspector = inspect(connection)
+        existing_tables = set(inspector.get_table_names())
+        for table_name, columns_to_add in additions.items():
+            if table_name not in existing_tables:
+                continue
+            existing_columns = {column["name"] for column in inspector.get_columns(table_name)}
+            for column_name, declaration in columns_to_add.items():
+                if column_name not in existing_columns:
+                    connection.execute(text(
+                        "ALTER TABLE " + table_name + " ADD COLUMN " + column_name + " " + declaration
+                    ))
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     SQLModel.metadata.create_all(engine)
-    migrate_profile_columns()
+    migrate_columns()
     yield
 
 
-app = FastAPI(title="BazCord API", version="2.0.0", lifespan=lifespan)
-cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "*").split(",") if origin.strip()]
+app = FastAPI(title="BazCord API", version="3.0.0", lifespan=lifespan)
+cors_origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "*").split(",") if item.strip()]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins or ["*"],
@@ -79,6 +106,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 
 
 def get_session():
@@ -130,15 +158,10 @@ def current_user(
 
 def public_user(user: User) -> dict:
     return {
-        "id": user.id,
-        "username": user.username,
-        "tag": user.tag,
-        "display_name": user.display_name,
-        "avatar_url": user.avatar_url,
-        "banner_url": user.banner_url,
-        "pronouns": user.pronouns,
-        "bio": user.bio,
-        "name_font": user.name_font or "sans",
+        "id": user.id, "username": user.username, "tag": user.tag,
+        "display_name": user.display_name, "avatar_url": user.avatar_url,
+        "banner_url": user.banner_url, "pronouns": user.pronouns,
+        "bio": user.bio, "name_font": user.name_font or "sans",
         "decoration": user.decoration or "none",
         "profile_effect": user.profile_effect or "none",
         "accent_color": user.accent_color or "#5865f2",
@@ -146,25 +169,22 @@ def public_user(user: User) -> dict:
     }
 
 
-def public_message(message, author: User) -> dict:
-    return {
-        "id": message.id,
-        "content": message.content,
-        "user": public_user(author),
-        "created_at": message.created_at.isoformat(),
-    }
-
-
 def require_server_member(session: Session, server_id: int, user_id: int):
-    membership = session.exec(
-        select(ServerMember).where(
-            ServerMember.server_id == server_id,
-            ServerMember.user_id == user_id,
-        )
-    ).first()
+    membership = session.exec(select(ServerMember).where(
+        ServerMember.server_id == server_id, ServerMember.user_id == user_id
+    )).first()
     if not membership:
         raise HTTPException(status_code=403, detail="Not a server member")
     return membership
+
+
+def require_server_owner(session: Session, server_id: int, user_id: int):
+    server = session.get(Server, server_id)
+    if not server:
+        raise HTTPException(status_code=404, detail="Server not found")
+    if server.owner_id != user_id:
+        raise HTTPException(status_code=403, detail="Only the server owner can do this")
+    return server
 
 
 def require_channel(session: Session, channel_id: int, user_id: int):
@@ -186,9 +206,110 @@ def validate_image_url(value: Optional[str], field_name: str):
     if value is None or value == "":
         return None
     value = value.strip()
-    if len(value) > 600 or not value.startswith(("https://", "http://")):
-        raise HTTPException(status_code=422, detail=field_name + " must be an http(s) URL under 600 characters")
+    if len(value) > 600 or not value.startswith(("https://", "http://", "/uploads/")):
+        raise HTTPException(status_code=422, detail=field_name + " must be an http(s) URL or an uploaded file")
     return value
+
+
+def file_payload(file: Attachment) -> dict:
+    return {
+        "id": file.id, "filename": file.filename, "url": file.file_url,
+        "content_type": file.content_type, "size": file.size,
+    }
+
+
+def serialize_message(session: Session, message, author: User, is_dm: bool = False) -> dict:
+    if is_dm:
+        attachments = session.exec(select(Attachment).where(Attachment.dm_message_id == message.id)).all()
+        reaction_rows = session.exec(select(DMReaction).where(DMReaction.dm_message_id == message.id)).all()
+    else:
+        attachments = session.exec(select(Attachment).where(Attachment.message_id == message.id)).all()
+        reaction_rows = session.exec(select(MessageReaction).where(MessageReaction.message_id == message.id)).all()
+
+    grouped = {}
+    for reaction in reaction_rows:
+        grouped.setdefault(reaction.emoji, set()).add(reaction.user_id)
+
+    reply = None
+    if message.reply_to_id:
+        parent_type = DMMessage if is_dm else Message
+        parent = session.get(parent_type, message.reply_to_id)
+        if parent:
+            parent_author = session.get(User, parent.user_id)
+            reply = {
+                "id": parent.id,
+                "content": parent.content[:180],
+                "username": parent_author.username if parent_author else "unknown",
+            }
+
+    return {
+        "id": message.id,
+        "content": message.content,
+        "user": public_user(author),
+        "created_at": message.created_at.isoformat(),
+        "edited_at": message.edited_at.isoformat() if message.edited_at else None,
+        "pinned": bool(getattr(message, "pinned", False)),
+        "reply": reply,
+        "attachments": [file_payload(item) for item in attachments],
+        "reactions": [
+            {"emoji": emoji, "count": len(ids), "me": author.id in ids}
+            for emoji, ids in grouped.items()
+        ],
+    }
+
+
+class Hub:
+    def __init__(self):
+        self.user_sockets = {}
+        self.socket_users = {}
+        self.voice_rooms = {}
+
+    async def connect(self, websocket: WebSocket, user_id: int):
+        await websocket.accept()
+        self.user_sockets.setdefault(user_id, set()).add(websocket)
+        self.socket_users[websocket] = user_id
+
+    def disconnect(self, websocket: WebSocket):
+        user_id = self.socket_users.pop(websocket, None)
+        if user_id is None:
+            return
+        sockets = self.user_sockets.get(user_id, set())
+        sockets.discard(websocket)
+        if not sockets:
+            self.user_sockets.pop(user_id, None)
+        for channel_id, room in list(self.voice_rooms.items()):
+            if room.get(user_id) is websocket:
+                room.pop(user_id, None)
+                for peer in list(room.values()):
+                    try:
+                        import asyncio
+                        asyncio.create_task(peer.send_json({
+                            "event": "voice_user_left", "channel_id": channel_id, "user_id": user_id
+                        }))
+                    except RuntimeError:
+                        logger.debug("Voice peer notification skipped during shutdown")
+                if not room:
+                    self.voice_rooms.pop(channel_id, None)
+
+    async def send_user(self, user_id: int, payload: dict):
+        for websocket in list(self.user_sockets.get(user_id, set())):
+            try:
+                await websocket.send_json(payload)
+            except Exception as exc:
+                logger.debug("Removing stale websocket: %s", type(exc).__name__)
+                self.disconnect(websocket)
+
+    async def broadcast(self, user_ids, payload: dict):
+        for user_id in set(user_ids):
+            await self.send_user(user_id, payload)
+
+
+hub = Hub()
+
+
+async def broadcast_channel(session: Session, channel: Channel, payload: dict):
+    members = session.exec(select(ServerMember).where(ServerMember.server_id == channel.server_id)).all()
+    await hub.broadcast({member.user_id for member in members}, payload)
 
 
 class RegisterInput(BaseModel):
@@ -204,11 +325,24 @@ class LoginInput(BaseModel):
 class ServerInput(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     icon_url: Optional[str] = None
+    description: Optional[str] = Field(default=None, max_length=500)
+
+
+class ServerUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    icon_url: Optional[str] = Field(default=None, max_length=600)
+    description: Optional[str] = Field(default=None, max_length=500)
 
 
 class ChannelInput(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     type: ChannelType = ChannelType.TEXT
+    topic: Optional[str] = Field(default=None, max_length=300)
+
+
+class ChannelUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    topic: Optional[str] = Field(default=None, max_length=300)
 
 
 class FriendInput(BaseModel):
@@ -233,24 +367,55 @@ class ProfileInput(BaseModel):
     status: Optional[UserStatus] = None
 
 
+class MessageInput(BaseModel):
+    content: str = Field(default="", max_length=4000)
+    reply_to_id: Optional[int] = None
+    attachments: list[dict] = Field(default_factory=list, max_length=8)
+
+
+class MessageEdit(BaseModel):
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class ReactionInput(BaseModel):
+    emoji: str = Field(min_length=1, max_length=32)
+
+
+class InviteInput(BaseModel):
+    max_uses: Optional[int] = Field(default=None, ge=1, le=500)
+    expires_hours: Optional[int] = Field(default=None, ge=1, le=720)
+
+
+def add_attachments(session: Session, rows: list[dict], message_id: Optional[int] = None, dm_message_id: Optional[int] = None):
+    result = []
+    for row in rows:
+        url = str(row.get("url", ""))
+        if not url.startswith("/uploads/") or ".." in url:
+            raise HTTPException(status_code=422, detail="Attachment must be uploaded through BazCord")
+        filename = str(row.get("filename", "file"))[:255]
+        content_type = str(row.get("content_type", "application/octet-stream"))[:100]
+        size = int(row.get("size", 0))
+        if size < 0 or size > MAX_UPLOAD_SIZE:
+            raise HTTPException(status_code=422, detail="Invalid attachment size")
+        attachment = Attachment(
+            message_id=message_id, dm_message_id=dm_message_id,
+            filename=filename, file_url=url, content_type=content_type, size=size,
+        )
+        session.add(attachment)
+        result.append(attachment)
+    return result
+
+
 @app.post("/register")
 def register(data: RegisterInput, session: Session = Depends(get_session)):
     username = data.username.strip()
     if session.exec(select(User).where(User.username == username)).first():
         raise HTTPException(status_code=409, detail="Username already exists")
-    user = User(
-        username=username,
-        tag=f"{secrets.randbelow(10000):04d}",
-        password_hash=hash_password(data.password),
-    )
+    user = User(username=username, tag=f"{secrets.randbelow(10000):04d}", password_hash=hash_password(data.password))
     session.add(user)
     session.commit()
     session.refresh(user)
-    return {
-        "access_token": create_token(user.id),
-        "token_type": "bearer",
-        "user": public_user(user),
-    }
+    return {"access_token": create_token(user.id), "token_type": "bearer", "user": public_user(user)}
 
 
 @app.post("/login")
@@ -258,11 +423,7 @@ def login(data: LoginInput, session: Session = Depends(get_session)):
     user = session.exec(select(User).where(User.username == data.username)).first()
     if not user or not verify_password(data.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Incorrect username or password")
-    return {
-        "access_token": create_token(user.id),
-        "token_type": "bearer",
-        "user": public_user(user),
-    }
+    return {"access_token": create_token(user.id), "token_type": "bearer", "user": public_user(user)}
 
 
 @app.get("/me")
@@ -271,38 +432,50 @@ def get_me(user: User = Depends(current_user)):
 
 
 @app.patch("/me")
-def update_me(
-    data: ProfileInput,
-    user: User = Depends(current_user),
-    session: Session = Depends(get_session),
-):
+def update_me(data: ProfileInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
     changes = data.model_dump(exclude_unset=True)
-    new_username = changes.get("username")
-    if new_username:
-        new_username = new_username.strip()
+    if changes.get("username"):
+        new_username = changes["username"].strip()
         existing = session.exec(select(User).where(User.username == new_username, User.id != user.id)).first()
         if existing:
             raise HTTPException(status_code=409, detail="That @username is already taken")
         changes["username"] = new_username
-
     for key in ("avatar_url", "banner_url"):
         if key in changes:
             changes[key] = validate_image_url(changes[key], key)
-
     if "name_font" in changes and changes["name_font"] not in PROFILE_FONTS:
         raise HTTPException(status_code=422, detail="Unsupported nickname font")
     if "decoration" in changes and changes["decoration"] not in PROFILE_DECORATIONS:
         raise HTTPException(status_code=422, detail="Unsupported profile decoration")
     if "profile_effect" in changes and changes["profile_effect"] not in PROFILE_EFFECTS:
         raise HTTPException(status_code=422, detail="Unsupported profile effect")
-
     for key, value in changes.items():
         setattr(user, key, value)
-
     session.add(user)
     session.commit()
     session.refresh(user)
     return public_user(user)
+
+
+@app.post("/upload")
+async def upload_file(file: UploadFile = File(...), user: User = Depends(current_user)):
+    content_type = (file.content_type or mimetypes.guess_type(file.filename or "")[0] or "").lower()
+    if content_type not in ALLOWED_UPLOAD_TYPES:
+        raise HTTPException(status_code=415, detail="This file type is not supported")
+    suffix = Path(file.filename or "").suffix.lower()[:10]
+    data = await file.read(MAX_UPLOAD_SIZE + 1)
+    if not data:
+        raise HTTPException(status_code=400, detail="Empty file")
+    if len(data) > MAX_UPLOAD_SIZE:
+        raise HTTPException(status_code=413, detail="Maximum file size is 12 MB")
+    stored_name = secrets.token_hex(16) + suffix
+    (UPLOAD_DIR / stored_name).write_bytes(data)
+    return {
+        "url": "/uploads/" + stored_name,
+        "filename": Path(file.filename or "file").name[:255],
+        "content_type": content_type,
+        "size": len(data),
+    }
 
 
 @app.get("/users/{username}")
@@ -315,17 +488,14 @@ def get_public_profile(username: str, session: Session = Depends(get_session)):
 
 @app.get("/friends")
 def get_friends(user: User = Depends(current_user), session: Session = Depends(get_session)):
-    rows = session.exec(
-        select(Friend).where((Friend.user_id == user.id) | (Friend.friend_id == user.id))
-    ).all()
+    rows = session.exec(select(Friend).where((Friend.user_id == user.id) | (Friend.friend_id == user.id))).all()
     result = []
     for row in rows:
         other_id = row.friend_id if row.user_id == user.id else row.user_id
         other = session.get(User, other_id)
         if other:
             result.append({
-                "request_id": row.id,
-                "status": row.status.value,
+                "request_id": row.id, "status": row.status.value,
                 "direction": "outgoing" if row.user_id == user.id else "incoming",
                 "user": public_user(other),
             })
@@ -333,23 +503,16 @@ def get_friends(user: User = Depends(current_user), session: Session = Depends(g
 
 
 @app.post("/friends/request")
-def request_friend(
-    data: FriendInput,
-    user: User = Depends(current_user),
-    session: Session = Depends(get_session),
-):
+def request_friend(data: FriendInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
     target = session.exec(select(User).where(User.username == data.username)).first()
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
     if target.id == user.id:
         raise HTTPException(status_code=400, detail="You cannot add yourself")
-
-    existing = session.exec(
-        select(Friend).where(
-            ((Friend.user_id == user.id) & (Friend.friend_id == target.id))
-            | ((Friend.user_id == target.id) & (Friend.friend_id == user.id))
-        )
-    ).first()
+    existing = session.exec(select(Friend).where(
+        ((Friend.user_id == user.id) & (Friend.friend_id == target.id))
+        | ((Friend.user_id == target.id) & (Friend.friend_id == user.id))
+    )).first()
     if existing:
         if existing.status == FriendStatus.PENDING and existing.user_id == target.id:
             existing.status = FriendStatus.ACCEPTED
@@ -357,7 +520,6 @@ def request_friend(
             session.commit()
             return {"success": True, "accepted": True}
         raise HTTPException(status_code=409, detail="Friend relationship already exists")
-
     relation = Friend(user_id=user.id, friend_id=target.id)
     session.add(relation)
     session.commit()
@@ -366,11 +528,7 @@ def request_friend(
 
 
 @app.post("/friends/accept")
-def accept_friend(
-    data: AcceptFriendInput,
-    user: User = Depends(current_user),
-    session: Session = Depends(get_session),
-):
+def accept_friend(data: AcceptFriendInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
     relation = session.get(Friend, data.request_id)
     if not relation:
         raise HTTPException(status_code=404, detail="Request not found")
@@ -385,11 +543,7 @@ def accept_friend(
 
 
 @app.delete("/friends/{request_id}")
-def delete_friend(
-    request_id: int,
-    user: User = Depends(current_user),
-    session: Session = Depends(get_session),
-):
+def delete_friend(request_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
     relation = session.get(Friend, request_id)
     if not relation:
         raise HTTPException(status_code=404, detail="Relationship not found")
@@ -400,25 +554,32 @@ def delete_friend(
     return {"success": True}
 
 
+@app.get("/dms")
+def list_dms(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    rows = session.exec(select(DM).where((DM.user1_id == user.id) | (DM.user2_id == user.id))).all()
+    result = []
+    for dm in rows:
+        other = session.get(User, dm.user2_id if dm.user1_id == user.id else dm.user1_id)
+        if not other:
+            continue
+        last = session.exec(select(DMMessage).where(DMMessage.dm_id == dm.id).order_by(DMMessage.id.desc()).limit(1)).first()
+        result.append({"id": dm.id, "user": public_user(other), "last_message": last.content[:120] if last else "", "updated_at": last.created_at.isoformat() if last else dm.created_at.isoformat()})
+    return sorted(result, key=lambda row: row["updated_at"], reverse=True)
+
+
 @app.post("/dm/{friend_id}")
-def create_dm(
-    friend_id: int,
-    user: User = Depends(current_user),
-    session: Session = Depends(get_session),
-):
-    relation = session.exec(
-        select(Friend).where(
-            Friend.status == FriendStatus.ACCEPTED,
-            ((Friend.user_id == user.id) & (Friend.friend_id == friend_id))
-            | ((Friend.user_id == friend_id) & (Friend.friend_id == user.id)),
-        )
-    ).first()
+def create_dm(friend_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    if friend_id == user.id:
+        raise HTTPException(status_code=400, detail="Invalid recipient")
+    relation = session.exec(select(Friend).where(
+        Friend.status == FriendStatus.ACCEPTED,
+        ((Friend.user_id == user.id) & (Friend.friend_id == friend_id))
+        | ((Friend.user_id == friend_id) & (Friend.friend_id == user.id))
+    )).first()
     if not relation:
         raise HTTPException(status_code=403, detail="You must be friends first")
     first_id, second_id = sorted((user.id, friend_id))
-    dm = session.exec(
-        select(DM).where(DM.user1_id == first_id, DM.user2_id == second_id)
-    ).first()
+    dm = session.exec(select(DM).where(DM.user1_id == first_id, DM.user2_id == second_id)).first()
     if not dm:
         dm = DM(user1_id=first_id, user2_id=second_id)
         session.add(dm)
@@ -428,179 +589,319 @@ def create_dm(
 
 
 @app.get("/dm/{dm_id}/messages")
-def get_dm_messages(
-    dm_id: int,
-    limit: int = 50,
-    user: User = Depends(current_user),
-    session: Session = Depends(get_session),
-):
+def get_dm_messages(dm_id: int, limit: int = 75, user: User = Depends(current_user), session: Session = Depends(get_session)):
     require_dm(session, dm_id, user.id)
-    rows = session.exec(
-        select(DMMessage)
-        .where(DMMessage.dm_id == dm_id)
-        .order_by(DMMessage.id.desc())
-        .limit(max(1, min(limit, 100)))
-    ).all()
-    return [public_message(message, session.get(User, message.user_id)) for message in reversed(rows)]
+    rows = session.exec(select(DMMessage).where(DMMessage.dm_id == dm_id).order_by(DMMessage.id.desc()).limit(max(1, min(limit, 100)))).all()
+    return [serialize_message(session, row, session.get(User, row.user_id), True) for row in reversed(rows)]
+
+
+@app.post("/dm/{dm_id}/messages")
+async def create_dm_message(dm_id: int, data: MessageInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    dm = require_dm(session, dm_id, user.id)
+    if not data.content.strip() and not data.attachments:
+        raise HTTPException(status_code=400, detail="Message is empty")
+    if data.reply_to_id and not session.get(DMMessage, data.reply_to_id):
+        raise HTTPException(status_code=404, detail="Reply target not found")
+    message = DMMessage(dm_id=dm_id, user_id=user.id, content=data.content.strip(), reply_to_id=data.reply_to_id)
+    session.add(message)
+    session.commit()
+    session.refresh(message)
+    add_attachments(session, data.attachments, dm_message_id=message.id)
+    session.commit()
+    payload = {"event": "new_dm_message", "dm_id": dm_id, "message": serialize_message(session, message, user, True)}
+    await hub.broadcast({dm.user1_id, dm.user2_id}, payload)
+    return payload["message"]
+
+
+@app.patch("/dm/{dm_id}/messages/{message_id}")
+def edit_dm_message(dm_id: int, message_id: int, data: MessageEdit, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    require_dm(session, dm_id, user.id)
+    message = session.get(DMMessage, message_id)
+    if not message or message.dm_id != dm_id:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if message.user_id != user.id:
+        raise HTTPException(status_code=403, detail="You can only edit your own messages")
+    message.content = data.content.strip()
+    message.edited_at = datetime.now(timezone.utc)
+    session.add(message)
+    session.commit()
+    session.refresh(message)
+    payload = {"event": "dm_message_updated", "dm_id": dm_id, "message": serialize_message(session, message, user, True)}
+    dm = session.get(DM, dm_id)
+    await hub.broadcast({dm.user1_id, dm.user2_id}, payload)
+    return payload["message"]
+
+
+@app.delete("/dm/{dm_id}/messages/{message_id}")
+async def delete_dm_message(dm_id: int, message_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    dm = require_dm(session, dm_id, user.id)
+    message = session.get(DMMessage, message_id)
+    if not message or message.dm_id != dm_id:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if message.user_id != user.id:
+        raise HTTPException(status_code=403, detail="You can only delete your own messages")
+    session.delete(message)
+    session.commit()
+    await hub.broadcast({dm.user1_id, dm.user2_id}, {"event": "dm_message_deleted", "dm_id": dm_id, "message_id": message_id})
+    return {"success": True}
+
+
+@app.post("/dm/{dm_id}/messages/{message_id}/reactions")
+async def react_dm_message(dm_id: int, message_id: int, data: ReactionInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    dm = require_dm(session, dm_id, user.id)
+    message = session.get(DMMessage, message_id)
+    if not message or message.dm_id != dm_id:
+        raise HTTPException(status_code=404, detail="Message not found")
+    existing = session.exec(select(DMReaction).where(
+        DMReaction.dm_message_id == message_id, DMReaction.user_id == user.id, DMReaction.emoji == data.emoji
+    )).first()
+    if existing:
+        session.delete(existing)
+    else:
+        session.add(DMReaction(dm_message_id=message_id, user_id=user.id, emoji=data.emoji))
+    session.commit()
+    payload = {"event": "dm_message_updated", "dm_id": dm_id, "message": serialize_message(session, message, user, True)}
+    await hub.broadcast({dm.user1_id, dm.user2_id}, payload)
+    return payload["message"]
 
 
 @app.get("/servers")
 def get_servers(user: User = Depends(current_user), session: Session = Depends(get_session)):
-    memberships = session.exec(
-        select(ServerMember).where(ServerMember.user_id == user.id)
-    ).all()
+    memberships = session.exec(select(ServerMember).where(ServerMember.user_id == user.id)).all()
     result = []
     for membership in memberships:
         server = session.get(Server, membership.server_id)
         if server:
-            result.append({
-                "id": server.id,
-                "name": server.name,
-                "icon_url": server.icon_url,
-                "owner_id": server.owner_id,
-            })
+            result.append({"id": server.id, "name": server.name, "icon_url": server.icon_url, "owner_id": server.owner_id})
     return result
 
 
 @app.post("/servers")
-def create_server(
-    data: ServerInput,
-    user: User = Depends(current_user),
-    session: Session = Depends(get_session),
-):
-    server = Server(name=data.name.strip(), owner_id=user.id, icon_url=validate_image_url(data.icon_url, "icon_url"))
+def create_server(data: ServerInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    server = Server(name=data.name.strip(), owner_id=user.id, icon_url=validate_image_url(data.icon_url, "icon_url"), description=data.description)
     session.add(server)
     session.commit()
     session.refresh(server)
-
     session.add(ServerMember(server_id=server.id, user_id=user.id))
-    session.add(Role(
-        server_id=server.id,
-        name="@everyone",
-        permissions={"view_channels": True, "send_messages": True, "connect_voice": True},
-    ))
-    session.add(Channel(server_id=server.id, name="general", type=ChannelType.TEXT, position=0))
-    session.add(Channel(server_id=server.id, name="rules", type=ChannelType.TEXT, position=1))
+    session.add(Role(server_id=server.id, name="@everyone", permissions={"view_channels": True, "send_messages": True, "connect_voice": True}))
+    session.add(Channel(server_id=server.id, name="general", type=ChannelType.TEXT, topic="Главное место для общения", position=0))
+    session.add(Channel(server_id=server.id, name="media", type=ChannelType.TEXT, topic="Картинки и файлы", position=1))
     session.add(Channel(server_id=server.id, name="General", type=ChannelType.VOICE, position=2))
     session.commit()
     return {"id": server.id, "name": server.name, "icon_url": server.icon_url}
 
 
 @app.get("/servers/{server_id}")
-def get_server(
-    server_id: int,
-    user: User = Depends(current_user),
-    session: Session = Depends(get_session),
-):
+def get_server(server_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
     require_server_member(session, server_id, user.id)
     server = session.get(Server, server_id)
-    channels = session.exec(
-        select(Channel).where(Channel.server_id == server_id).order_by(Channel.position)
-    ).all()
-    memberships = session.exec(
-        select(ServerMember).where(ServerMember.server_id == server_id)
-    ).all()
-    members = []
-    for membership in memberships:
-        member_user = session.get(User, membership.user_id)
-        if member_user:
-            members.append(public_user(member_user))
+    channels = session.exec(select(Channel).where(Channel.server_id == server_id).order_by(Channel.position)).all()
+    memberships = session.exec(select(ServerMember).where(ServerMember.server_id == server_id)).all()
+    members = [public_user(member_user) for membership in memberships if (member_user := session.get(User, membership.user_id))]
     return {
-        "id": server.id,
-        "name": server.name,
-        "icon_url": server.icon_url,
-        "owner_id": server.owner_id,
-        "channels": [
-            {"id": channel.id, "name": channel.name, "type": channel.type.value, "position": channel.position}
-            for channel in channels
-        ],
+        "id": server.id, "name": server.name, "description": server.description,
+        "icon_url": server.icon_url, "owner_id": server.owner_id,
+        "channels": [{"id": c.id, "name": c.name, "type": c.type.value, "topic": c.topic, "position": c.position} for c in channels],
         "members": members,
     }
 
 
+@app.patch("/servers/{server_id}")
+def update_server(server_id: int, data: ServerUpdate, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    server = require_server_owner(session, server_id, user.id)
+    changes = data.model_dump(exclude_unset=True)
+    if "icon_url" in changes:
+        changes["icon_url"] = validate_image_url(changes["icon_url"], "icon_url")
+    for key, value in changes.items():
+        setattr(server, key, value)
+    session.add(server)
+    session.commit()
+    session.refresh(server)
+    return {"id": server.id, "name": server.name, "description": server.description, "icon_url": server.icon_url}
+
+
 @app.post("/servers/{server_id}/channels")
-def create_channel(
-    server_id: int,
-    data: ChannelInput,
-    user: User = Depends(current_user),
-    session: Session = Depends(get_session),
-):
-    server = session.get(Server, server_id)
-    if not server:
-        raise HTTPException(status_code=404, detail="Server not found")
-    require_server_member(session, server_id, user.id)
-    if server.owner_id != user.id:
-        raise HTTPException(status_code=403, detail="Only the server owner can create channels")
+def create_channel(server_id: int, data: ChannelInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    require_server_owner(session, server_id, user.id)
     count = len(session.exec(select(Channel).where(Channel.server_id == server_id)).all())
-    channel = Channel(
-        server_id=server_id,
-        name=data.name.strip(),
-        type=data.type,
-        position=count,
-    )
+    channel = Channel(server_id=server_id, name=data.name.strip(), type=data.type, topic=data.topic, position=count)
     session.add(channel)
     session.commit()
     session.refresh(channel)
-    return {"id": channel.id, "name": channel.name, "type": channel.type.value}
+    return {"id": channel.id, "name": channel.name, "type": channel.type.value, "topic": channel.topic}
+
+
+@app.patch("/channels/{channel_id}")
+def update_channel(channel_id: int, data: ChannelUpdate, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    channel = require_channel(session, channel_id, user.id)
+    require_server_owner(session, channel.server_id, user.id)
+    for key, value in data.model_dump(exclude_unset=True).items():
+        setattr(channel, key, value)
+    session.add(channel)
+    session.commit()
+    session.refresh(channel)
+    return {"id": channel.id, "name": channel.name, "topic": channel.topic, "type": channel.type.value}
+
+
+@app.delete("/channels/{channel_id}")
+def delete_channel(channel_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    channel = require_channel(session, channel_id, user.id)
+    require_server_owner(session, channel.server_id, user.id)
+    session.delete(channel)
+    session.commit()
+    return {"success": True}
 
 
 @app.get("/channels/{channel_id}/messages")
-def get_channel_messages(
-    channel_id: int,
-    limit: int = 50,
-    user: User = Depends(current_user),
-    session: Session = Depends(get_session),
-):
+def get_channel_messages(channel_id: int, limit: int = 75, before_id: Optional[int] = None, user: User = Depends(current_user), session: Session = Depends(get_session)):
     require_channel(session, channel_id, user.id)
-    rows = session.exec(
-        select(Message)
-        .where(Message.channel_id == channel_id)
-        .order_by(Message.id.desc())
-        .limit(max(1, min(limit, 100)))
-    ).all()
-    return [public_message(message, session.get(User, message.user_id)) for message in reversed(rows)]
+    query = select(Message).where(Message.channel_id == channel_id)
+    if before_id:
+        query = query.where(Message.id < before_id)
+    rows = session.exec(query.order_by(Message.id.desc()).limit(max(1, min(limit, 100)))).all()
+    return [serialize_message(session, row, session.get(User, row.user_id)) for row in reversed(rows)]
 
 
-class ConnectionHub:
-    def __init__(self):
-        self.user_sockets = {}
-        self.socket_users = {}
-        self.voice_rooms = {}
-
-    async def connect(self, websocket: WebSocket, user_id: int):
-        await websocket.accept()
-        self.user_sockets.setdefault(user_id, set()).add(websocket)
-        self.socket_users[websocket] = user_id
-
-    def disconnect(self, websocket: WebSocket):
-        user_id = self.socket_users.pop(websocket, None)
-        if user_id is None:
-            return None
-        sockets = self.user_sockets.get(user_id, set())
-        sockets.discard(websocket)
-        if not sockets:
-            self.user_sockets.pop(user_id, None)
-        for channel_id, room in list(self.voice_rooms.items()):
-            if room.get(user_id) is websocket:
-                room.pop(user_id, None)
-                if not room:
-                    self.voice_rooms.pop(channel_id, None)
-        return user_id
-
-    async def send_user(self, user_id: int, payload: dict):
-        for websocket in list(self.user_sockets.get(user_id, set())):
-            try:
-                await websocket.send_json(payload)
-            except Exception as exc:
-                logger.debug("Removing stale websocket: %s", type(exc).__name__)
-                self.disconnect(websocket)
-
-    async def broadcast(self, user_ids, payload: dict):
-        for user_id in set(user_ids):
-            await self.send_user(user_id, payload)
+@app.post("/channels/{channel_id}/messages")
+async def create_channel_message(channel_id: int, data: MessageInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    channel = require_channel(session, channel_id, user.id)
+    if channel.type != ChannelType.TEXT:
+        raise HTTPException(status_code=400, detail="Cannot post in a voice channel")
+    if not data.content.strip() and not data.attachments:
+        raise HTTPException(status_code=400, detail="Message is empty")
+    if data.reply_to_id and not session.get(Message, data.reply_to_id):
+        raise HTTPException(status_code=404, detail="Reply target not found")
+    message = Message(channel_id=channel_id, user_id=user.id, content=data.content.strip(), reply_to_id=data.reply_to_id)
+    session.add(message)
+    session.commit()
+    session.refresh(message)
+    add_attachments(session, data.attachments, message_id=message.id)
+    session.commit()
+    payload = {"event": "new_message", "channel_id": channel_id, "message": serialize_message(session, message, user)}
+    await broadcast_channel(session, channel, payload)
+    return payload["message"]
 
 
-hub = ConnectionHub()
+@app.patch("/channels/{channel_id}/messages/{message_id}")
+async def edit_channel_message(channel_id: int, message_id: int, data: MessageEdit, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    channel = require_channel(session, channel_id, user.id)
+    message = session.get(Message, message_id)
+    if not message or message.channel_id != channel_id:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if message.user_id != user.id:
+        raise HTTPException(status_code=403, detail="You can only edit your own messages")
+    message.content = data.content.strip()
+    message.edited_at = datetime.now(timezone.utc)
+    session.add(message)
+    session.commit()
+    session.refresh(message)
+    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, user)}
+    await broadcast_channel(session, channel, payload)
+    return payload["message"]
+
+
+@app.delete("/channels/{channel_id}/messages/{message_id}")
+async def delete_channel_message(channel_id: int, message_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    channel = require_channel(session, channel_id, user.id)
+    message = session.get(Message, message_id)
+    if not message or message.channel_id != channel_id:
+        raise HTTPException(status_code=404, detail="Message not found")
+    is_owner = session.get(Server, channel.server_id).owner_id == user.id
+    if message.user_id != user.id and not is_owner:
+        raise HTTPException(status_code=403, detail="You cannot delete this message")
+    session.delete(message)
+    session.commit()
+    await broadcast_channel(session, channel, {"event": "message_deleted", "channel_id": channel_id, "message_id": message_id})
+    return {"success": True}
+
+
+@app.post("/channels/{channel_id}/messages/{message_id}/reactions")
+async def react_channel_message(channel_id: int, message_id: int, data: ReactionInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    channel = require_channel(session, channel_id, user.id)
+    message = session.get(Message, message_id)
+    if not message or message.channel_id != channel_id:
+        raise HTTPException(status_code=404, detail="Message not found")
+    existing = session.exec(select(MessageReaction).where(
+        MessageReaction.message_id == message_id, MessageReaction.user_id == user.id, MessageReaction.emoji == data.emoji
+    )).first()
+    if existing:
+        session.delete(existing)
+    else:
+        session.add(MessageReaction(message_id=message_id, user_id=user.id, emoji=data.emoji))
+    session.commit()
+    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, user)}
+    await broadcast_channel(session, channel, payload)
+    return payload["message"]
+
+
+@app.post("/channels/{channel_id}/messages/{message_id}/pin")
+async def pin_channel_message(channel_id: int, message_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    channel = require_channel(session, channel_id, user.id)
+    server = session.get(Server, channel.server_id)
+    if message_id:
+        message = session.get(Message, message_id)
+        if not message or message.channel_id != channel_id:
+            raise HTTPException(status_code=404, detail="Message not found")
+        if message.user_id != user.id and server.owner_id != user.id:
+            raise HTTPException(status_code=403, detail="Only the author or server owner can pin this")
+        message.pinned = not message.pinned
+        session.add(message)
+        session.commit()
+        session.refresh(message)
+    payload = {"event": "message_updated", "channel_id": channel_id, "message": serialize_message(session, message, session.get(User, message.user_id))}
+    await broadcast_channel(session, channel, payload)
+    return payload["message"]
+
+
+@app.get("/channels/{channel_id}/pins")
+def get_pins(channel_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    require_channel(session, channel_id, user.id)
+    rows = session.exec(select(Message).where(Message.channel_id == channel_id, Message.pinned == True).order_by(Message.id.desc()).limit(100)).all()
+    return [serialize_message(session, row, session.get(User, row.user_id)) for row in rows]
+
+
+@app.get("/servers/{server_id}/search")
+def search_messages(server_id: int, q: str, limit: int = 40, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    require_server_member(session, server_id, user.id)
+    query = q.strip()
+    if len(query) < 2:
+        raise HTTPException(status_code=422, detail="Search needs at least 2 characters")
+    channels = session.exec(select(Channel).where(Channel.server_id == server_id, Channel.type == ChannelType.TEXT)).all()
+    channel_ids = [channel.id for channel in channels]
+    if not channel_ids:
+        return []
+    rows = session.exec(select(Message).where(Message.channel_id.in_(channel_ids), func.lower(Message.content).contains(query.lower())).order_by(Message.id.desc()).limit(max(1, min(limit, 100)))).all()
+    return [{"channel_id": row.channel_id, "channel_name": next((c.name for c in channels if c.id == row.channel_id), ""), "message": serialize_message(session, row, session.get(User, row.user_id))} for row in rows]
+
+
+@app.post("/servers/{server_id}/invites")
+def create_invite(server_id: int, data: InviteInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    require_server_member(session, server_id, user.id)
+    code = secrets.token_urlsafe(7).replace("-", "").replace("_", "")[:10]
+    expires = datetime.now(timezone.utc) + timedelta(hours=data.expires_hours) if data.expires_hours else None
+    invite = ServerInvite(code=code, server_id=server_id, created_by=user.id, max_uses=data.max_uses, expires_at=expires)
+    session.add(invite)
+    session.commit()
+    return {"code": code, "url": "/?invite=" + code, "expires_at": expires.isoformat() if expires else None, "max_uses": data.max_uses}
+
+
+@app.post("/invites/{code}/join")
+def join_invite(code: str, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    invite = session.exec(select(ServerInvite).where(ServerInvite.code == code)).first()
+    if not invite:
+        raise HTTPException(status_code=404, detail="Invite not found")
+    if invite.expires_at and invite.expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=410, detail="Invite expired")
+    if invite.max_uses and invite.uses >= invite.max_uses:
+        raise HTTPException(status_code=410, detail="Invite has reached its use limit")
+    membership = session.exec(select(ServerMember).where(ServerMember.server_id == invite.server_id, ServerMember.user_id == user.id)).first()
+    if not membership:
+        session.add(ServerMember(server_id=invite.server_id, user_id=user.id))
+        invite.uses += 1
+        session.add(invite)
+        session.commit()
+    server = session.get(Server, invite.server_id)
+    return {"success": True, "server_id": server.id, "server_name": server.name}
 
 
 @app.websocket("/ws/{access_token}")
@@ -612,143 +913,79 @@ async def websocket_endpoint(websocket: WebSocket, access_token: str):
         except (JWTError, ValueError, KeyError):
             await websocket.close(code=1008)
             return
-
         user = session.get(User, user_id)
         if not user:
             await websocket.close(code=1008)
             return
-
-        relations = session.exec(
-            select(Friend).where(
-                Friend.status == FriendStatus.ACCEPTED,
-                (Friend.user_id == user_id) | (Friend.friend_id == user_id),
-            )
-        ).all()
-        friend_ids = {
-            relation.friend_id if relation.user_id == user_id else relation.user_id
-            for relation in relations
-        }
+        relations = session.exec(select(Friend).where(
+            Friend.status == FriendStatus.ACCEPTED,
+            (Friend.user_id == user_id) | (Friend.friend_id == user_id)
+        )).all()
+        friend_ids = {row.friend_id if row.user_id == user_id else row.user_id for row in relations}
         await hub.connect(websocket, user_id)
         user.status = UserStatus.ONLINE
         session.add(user)
         session.commit()
 
     await hub.broadcast(friend_ids, {"event": "presence", "user_id": user_id, "status": "online"})
-
     try:
         while True:
             data = await websocket.receive_json()
             if not isinstance(data, dict):
                 continue
-
             event = data.get("event")
             with Session(engine) as session:
-                if event == "channel_message":
-                    try:
-                        channel_id = int(data.get("channel_id", 0))
-                        content = str(data.get("content", "")).strip()
-                        if not content or len(content) > 4000:
-                            continue
-                        channel = require_channel(session, channel_id, user_id)
-                        if channel.type != ChannelType.TEXT:
-                            continue
-                    except (ValueError, HTTPException):
-                        continue
-
-                    message = Message(channel_id=channel_id, user_id=user_id, content=content)
-                    session.add(message)
-                    session.commit()
-                    session.refresh(message)
-                    memberships = session.exec(
-                        select(ServerMember).where(ServerMember.server_id == channel.server_id)
-                    ).all()
-                    await hub.broadcast(
-                        {membership.user_id for membership in memberships},
-                        {
-                            "event": "new_message",
-                            "channel_id": channel_id,
-                            "message": public_message(message, session.get(User, user_id)),
-                        },
-                    )
-
-                elif event == "dm_message":
-                    try:
-                        dm_id = int(data.get("dm_id", 0))
-                        content = str(data.get("content", "")).strip()
-                        if not content or len(content) > 4000:
-                            continue
-                        dm = require_dm(session, dm_id, user_id)
-                    except (ValueError, HTTPException):
-                        continue
-
-                    message = DMMessage(dm_id=dm_id, user_id=user_id, content=content)
-                    session.add(message)
-                    session.commit()
-                    session.refresh(message)
-                    await hub.broadcast(
-                        {dm.user1_id, dm.user2_id},
-                        {
-                            "event": "new_dm_message",
-                            "dm_id": dm_id,
-                            "message": public_message(message, session.get(User, user_id)),
-                        },
-                    )
-
-                elif event == "set_status":
+                if event == "set_status":
                     try:
                         status = UserStatus(data.get("status"))
                     except (ValueError, TypeError):
                         continue
-                    current = session.get(User, user_id)
-                    current.status = status
-                    session.add(current)
+                    user = session.get(User, user_id)
+                    user.status = status
+                    session.add(user)
                     session.commit()
-                    await hub.broadcast(
-                        friend_ids,
-                        {"event": "presence", "user_id": user_id, "status": status.value},
-                    )
+                    await hub.broadcast(friend_ids, {"event": "presence", "user_id": user_id, "status": status.value})
 
-                elif event in ("voice_join", "voice_leave"):
+                elif event == "typing":
+                    try:
+                        channel_id = int(data.get("channel_id", 0))
+                        channel = require_channel(session, channel_id, user_id)
+                    except (ValueError, HTTPException):
+                        continue
+                    members = session.exec(select(ServerMember).where(ServerMember.server_id == channel.server_id)).all()
+                    await hub.broadcast({m.user_id for m in members if m.user_id != user_id}, {
+                        "event": "typing", "channel_id": channel_id, "user_id": user_id,
+                        "username": session.get(User, user_id).username,
+                    })
+
+                elif event == "voice_join":
+                    try:
+                        channel_id = int(data.get("channel_id", 0))
+                        channel = require_channel(session, channel_id, user_id)
+                    except (ValueError, HTTPException):
+                        continue
+                    if channel.type != ChannelType.VOICE:
+                        continue
+                    room = hub.voice_rooms.setdefault(channel_id, {})
+                    previous = [member_id for member_id in room if member_id != user_id]
+                    room[user_id] = websocket
+                    await websocket.send_json({"event": "voice_state", "channel_id": channel_id, "members": previous})
+                    for member_id, peer_socket in list(room.items()):
+                        if member_id != user_id:
+                            await peer_socket.send_json({"event": "voice_user_joined", "channel_id": channel_id, "user_id": user_id})
+
+                elif event == "voice_leave":
                     try:
                         channel_id = int(data.get("channel_id", 0))
                     except (ValueError, TypeError):
                         continue
-
-                    if event == "voice_join":
-                        try:
-                            channel = require_channel(session, channel_id, user_id)
-                            if channel.type != ChannelType.VOICE:
-                                continue
-                        except HTTPException:
-                            continue
-
-                        room = hub.voice_rooms.setdefault(channel_id, {})
-                        existing_members = [member_id for member_id in room if member_id != user_id]
-                        room[user_id] = websocket
-                        await websocket.send_json({
-                            "event": "voice_state",
-                            "channel_id": channel_id,
-                            "members": existing_members,
-                        })
-                        for member_id, peer_socket in list(room.items()):
-                            if member_id != user_id:
-                                await peer_socket.send_json({
-                                    "event": "voice_user_joined",
-                                    "channel_id": channel_id,
-                                    "user_id": user_id,
-                                })
-                    else:
-                        room = hub.voice_rooms.get(channel_id, {})
-                        if room.get(user_id) is websocket:
-                            room.pop(user_id, None)
-                            for peer_socket in list(room.values()):
-                                await peer_socket.send_json({
-                                    "event": "voice_user_left",
-                                    "channel_id": channel_id,
-                                    "user_id": user_id,
-                                })
-                            if not room:
-                                hub.voice_rooms.pop(channel_id, None)
+                    room = hub.voice_rooms.get(channel_id, {})
+                    if room.get(user_id) is websocket:
+                        room.pop(user_id, None)
+                        for peer_socket in list(room.values()):
+                            await peer_socket.send_json({"event": "voice_user_left", "channel_id": channel_id, "user_id": user_id})
+                        if not room:
+                            hub.voice_rooms.pop(channel_id, None)
 
                 elif event == "webrtc_signal":
                     try:
@@ -758,19 +995,11 @@ async def websocket_endpoint(websocket: WebSocket, access_token: str):
                         continue
                     signal = data.get("signal")
                     room = hub.voice_rooms.get(channel_id, {})
-                    if (
-                        room.get(user_id) is not websocket
-                        or target_id not in room
-                        or not isinstance(signal, dict)
-                        or signal.get("type") not in ("offer", "answer", "ice-candidate")
-                    ):
+                    if room.get(user_id) is not websocket or target_id not in room:
                         continue
-                    await room[target_id].send_json({
-                        "event": "webrtc_signal",
-                        "channel_id": channel_id,
-                        "from_user": user_id,
-                        "signal": signal,
-                    })
+                    if not isinstance(signal, dict) or signal.get("type") not in ("offer", "answer", "ice-candidate"):
+                        continue
+                    await room[target_id].send_json({"event": "webrtc_signal", "channel_id": channel_id, "from_user": user_id, "signal": signal})
 
     except WebSocketDisconnect:
         logger.info("WebSocket disconnected for user %s", user_id)
@@ -788,30 +1017,19 @@ async def websocket_endpoint(websocket: WebSocket, access_token: str):
                 user.status = UserStatus.OFFLINE
                 session.add(user)
                 session.commit()
-                relations = session.exec(
-                    select(Friend).where(
-                        Friend.status == FriendStatus.ACCEPTED,
-                        (Friend.user_id == user_id) | (Friend.friend_id == user_id),
-                    )
-                ).all()
-                offline_friend_ids = {
-                    relation.friend_id if relation.user_id == user_id else relation.user_id
-                    for relation in relations
-                }
-                await hub.broadcast(
-                    offline_friend_ids,
-                    {"event": "presence", "user_id": user_id, "status": "offline"},
-                )
+                relations = session.exec(select(Friend).where(
+                    Friend.status == FriendStatus.ACCEPTED,
+                    (Friend.user_id == user_id) | (Friend.friend_id == user_id)
+                )).all()
+                ids = {row.friend_id if row.user_id == user_id else row.user_id for row in relations}
+                await hub.broadcast(ids, {"event": "presence", "user_id": user_id, "status": "offline"})
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "application": "BazCord", "version": "2.0.0"}
+    return {"status": "ok", "application": "BazCord", "version": "3.0.0"}
 
 
 @app.get("/")
 def index():
     return FileResponse("frontend/index.html")
-
-
-app.mount("/static", StaticFiles(directory="frontend"), name="static")
