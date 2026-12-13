@@ -4,6 +4,7 @@ import logging
 import mimetypes
 import os
 import secrets
+import io
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -263,6 +264,7 @@ class Hub:
         self.user_sockets = {}
         self.socket_users = {}
         self.voice_rooms = {}
+        self.dm_call_rooms = {}
 
     async def connect(self, websocket: WebSocket, user_id: int):
         await websocket.accept()
@@ -277,6 +279,17 @@ class Hub:
         sockets.discard(websocket)
         if not sockets:
             self.user_sockets.pop(user_id, None)
+        for dm_id, room in list(self.dm_call_rooms.items()):
+            if room.get(user_id) is websocket:
+                room.pop(user_id, None)
+                for peer in list(room.values()):
+                    try:
+                        import asyncio
+                        asyncio.create_task(peer.send_json({"event":"dm_call_user_left","dm_id":dm_id,"user_id":user_id}))
+                    except RuntimeError:
+                        logger.debug("DM call peer notification skipped during shutdown")
+                if not room:
+                    self.dm_call_rooms.pop(dm_id, None)
         for channel_id, room in list(self.voice_rooms.items()):
             if room.get(user_id) is websocket:
                 room.pop(user_id, None)
@@ -481,18 +494,13 @@ async def upload_file(file: UploadFile = File(...), user: User = Depends(current
     if len(data) > MAX_UPLOAD_SIZE:
         raise HTTPException(status_code=413, detail="Maximum file size is 12 MB")
 
-    # Mobile galleries sometimes label a valid image as application/octet-stream.
-    # Prefer the actual image signature whenever it is recognized.
     image_type = detect_image_type(data)
     if image_type:
         content_type = image_type
     elif declared_type in ALLOWED_UPLOAD_TYPES and not declared_type.startswith("image/"):
         content_type = declared_type
     else:
-        raise HTTPException(
-            status_code=415,
-            detail="Формат не поддерживается. Используй PNG, JPG, WebP, GIF или AVIF."
-        )
+        raise HTTPException(status_code=415, detail="Формат не поддерживается.")
 
     safe_suffixes = {
         "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
@@ -501,15 +509,60 @@ async def upload_file(file: UploadFile = File(...), user: User = Depends(current
         "audio/mpeg": ".mp3", "video/mp4": ".mp4",
     }
     suffix = safe_suffixes[content_type]
+    filename = Path(file.filename or "file").name[:255]
+
+    # Optional durable S3-compatible storage. SHA-256 content addressing means
+    # identical bytes reuse one object while each message gets its own attachment row.
+    r2_account = os.getenv("R2_ACCOUNT_ID")
+    r2_bucket = os.getenv("R2_BUCKET")
+    r2_key_id = os.getenv("R2_ACCESS_KEY_ID")
+    r2_secret = os.getenv("R2_SECRET_ACCESS_KEY")
+    r2_public = os.getenv("R2_PUBLIC_URL", "").rstrip("/")
+    if all((r2_account, r2_bucket, r2_key_id, r2_secret, r2_public)):
+        try:
+            import boto3
+            from botocore.config import Config
+            digest = hashlib.sha256(data).hexdigest()
+            object_key = "blobs/" + digest + suffix
+            client = boto3.client(
+                "s3",
+                endpoint_url=f"https://{r2_account}.r2.cloudflarestorage.com",
+                aws_access_key_id=r2_key_id,
+                aws_secret_access_key=r2_secret,
+                region_name="auto",
+                config=Config(signature_version="s3v4"),
+            )
+            try:
+                client.head_object(Bucket=r2_bucket, Key=object_key)
+            except Exception as head_error:
+                code = str(getattr(head_error, "response", {}).get("Error", {}).get("Code", ""))
+                if code not in ("404", "NoSuchKey", "NotFound"):
+                    raise
+                client.put_object(
+                    Bucket=r2_bucket, Key=object_key, Body=data,
+                    ContentType=content_type,
+                    CacheControl="public, max-age=31536000, immutable",
+                )
+            return {
+                "url": r2_public + "/" + object_key,
+                "filename": filename,
+                "content_type": content_type,
+                "size": len(data),
+                "deduplicated": True,
+            }
+        except Exception as exc:
+            logger.exception("R2 upload failed: %s", type(exc).__name__)
+            raise HTTPException(status_code=502, detail="Не удалось сохранить файл в облачное хранилище")
+
     stored_name = secrets.token_hex(16) + suffix
     (UPLOAD_DIR / stored_name).write_bytes(data)
     return {
         "url": "/uploads/" + stored_name,
-        "filename": Path(file.filename or "file").name[:255],
+        "filename": filename,
         "content_type": content_type,
         "size": len(data),
+        "deduplicated": False,
     }
-
 
 @app.get("/users/{username}")
 def get_public_profile(username: str, session: Session = Depends(get_session)):
@@ -1056,6 +1109,51 @@ async def websocket_endpoint(websocket: WebSocket, access_token: str):
                             await peer_socket.send_json({"event": "voice_user_left", "channel_id": channel_id, "user_id": user_id})
                         if not room:
                             hub.voice_rooms.pop(channel_id, None)
+
+                elif event == "dm_call_join":
+                    try:
+                        dm_id = int(data.get("dm_id", 0))
+                        dm = require_dm(session, dm_id, user_id)
+                    except (ValueError, HTTPException):
+                        continue
+                    room = hub.dm_call_rooms.setdefault(dm_id, {})
+                    if len(room) >= 2 and user_id not in room:
+                        await websocket.send_json({"event":"dm_call_error","message":"Собеседник уже участвует в звонке"})
+                        continue
+                    other_ids = [member_id for member_id in room if member_id != user_id]
+                    room[user_id] = websocket
+                    await websocket.send_json({"event":"dm_call_state","dm_id":dm_id,"members":other_ids})
+                    for peer in list(room.values()):
+                        if peer is not websocket:
+                            await peer.send_json({"event":"dm_call_user_joined","dm_id":dm_id,"user_id":user_id})
+
+                elif event == "dm_call_leave":
+                    try:
+                        dm_id = int(data.get("dm_id", 0))
+                    except (ValueError, TypeError):
+                        continue
+                    room = hub.dm_call_rooms.get(dm_id, {})
+                    if room.get(user_id) is websocket:
+                        room.pop(user_id, None)
+                        for peer in list(room.values()):
+                            await peer.send_json({"event":"dm_call_user_left","dm_id":dm_id,"user_id":user_id})
+                        if not room:
+                            hub.dm_call_rooms.pop(dm_id, None)
+
+                elif event == "dm_webrtc_signal":
+                    try:
+                        dm_id = int(data.get("dm_id", 0))
+                        target_id = int(data.get("target_id", 0))
+                        require_dm(session, dm_id, user_id)
+                    except (ValueError, HTTPException):
+                        continue
+                    signal = data.get("signal")
+                    room = hub.dm_call_rooms.get(dm_id, {})
+                    if room.get(user_id) is not websocket or target_id not in room:
+                        continue
+                    if not isinstance(signal, dict) or signal.get("type") not in ("offer", "answer", "ice-candidate"):
+                        continue
+                    await room[target_id].send_json({"event":"dm_webrtc_signal","dm_id":dm_id,"from_user":user_id,"signal":signal})
 
                 elif event == "webrtc_signal":
                     try:
