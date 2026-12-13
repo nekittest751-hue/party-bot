@@ -1082,6 +1082,9 @@ def create_server_asset(server_id: int, data: AssetInput, user: User = Depends(c
     url = validate_image_url(data.url, "url")
     if not url or not url.startswith("/uploads/"):
         raise HTTPException(status_code=422, detail="Загрузи изображение через BazCord")
+    existing = session.exec(select(ServerAsset).where(ServerAsset.server_id == server_id, ServerAsset.asset_type == data.asset_type, ServerAsset.name == data.name)).first()
+    if existing:
+        raise HTTPException(status_code=409, detail="Это имя уже занято на сервере")
     count = len(session.exec(select(ServerAsset).where(ServerAsset.server_id == server_id, ServerAsset.asset_type == data.asset_type)).all())
     if count >= (50 if data.asset_type == "emoji" else 25):
         raise HTTPException(status_code=409, detail="Достигнут лимит пользовательских ресурсов")
@@ -1157,11 +1160,16 @@ async def rpc_update_activity(data: RpcActivityInput, authorization: Optional[st
 
 
 @app.patch("/me/activity")
-def update_activity(data: ActivityInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+async def update_activity(data: ActivityInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
     user.activity_enabled = data.enabled
     user.game_activity = (data.activity or "").strip()[:100] if data.enabled and data.activity else None
     session.add(user)
     session.commit()
+    memberships = session.exec(select(ServerMember.server_id).where(ServerMember.user_id == user.id)).all()
+    recipients = set()
+    if memberships:
+        recipients.update(session.exec(select(ServerMember.user_id).where(ServerMember.server_id.in_(memberships))).all())
+    await hub.broadcast(recipients - {user.id}, {"event": "activity", "user_id": user.id, "activity": user.game_activity})
     return {"enabled": user.activity_enabled, "activity": user.game_activity}
 
 
