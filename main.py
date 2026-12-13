@@ -19,9 +19,9 @@ from sqlalchemy import inspect, text, func
 from sqlmodel import Session, SQLModel, create_engine, select
 
 from models import (
-    Attachment, Channel, ChannelType, DM, DMMessage, DMReaction, Friend,
-    FriendStatus, Message, MessageReaction, Role, Server, ServerInvite,
-    ServerMember, User, UserStatus
+    Attachment, Channel, ChannelPermission, ChannelType, DM, DMMessage, DMReaction, Friend,
+    FriendStatus, Message, MessageReaction, Role, Server, ServerAsset, ServerInvite,
+    ServerMember, ServerWebhook, User, UserRole, UserStatus
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -56,6 +56,8 @@ PROFILE_EFFECTS = {"none", "glow", "gradient", "aurora"}
 def migrate_columns():
     additions = {
         "users": {
+            "game_activity": "VARCHAR(100)",
+            "activity_enabled": "BOOLEAN DEFAULT FALSE NOT NULL",
             "display_name": "VARCHAR(48)",
             "banner_url": "VARCHAR(600)",
             "pronouns": "VARCHAR(40)",
@@ -64,7 +66,11 @@ def migrate_columns():
             "profile_effect": "VARCHAR(24) DEFAULT 'none' NOT NULL",
             "accent_color": "VARCHAR(7) DEFAULT '#5865f2' NOT NULL",
         },
-        "servers": {"description": "VARCHAR(500)"},
+        "servers": {
+            "description": "VARCHAR(500)",
+            "community_enabled": "BOOLEAN DEFAULT FALSE NOT NULL",
+            "community_tag": "VARCHAR(24)",
+        },
         "channels": {"topic": "VARCHAR(300)"},
         "messages": {
             "reply_to_id": "INTEGER",
@@ -166,6 +172,7 @@ def public_user(user: User) -> dict:
         "profile_effect": user.profile_effect or "none",
         "accent_color": user.accent_color or "#5865f2",
         "status": user.status.value if isinstance(user.status, UserStatus) else str(user.status),
+        "game_activity": user.game_activity if user.activity_enabled else None,
     }
 
 
@@ -185,6 +192,40 @@ def require_server_owner(session: Session, server_id: int, user_id: int):
     if server.owner_id != user_id:
         raise HTTPException(status_code=403, detail="Only the server owner can do this")
     return server
+
+
+def has_server_permission(session: Session, server_id: int, user_id: int, permission: str, channel_id: Optional[int] = None) -> bool:
+    server = session.get(Server, server_id)
+    if not server:
+        return False
+    if server.owner_id == user_id:
+        return True
+    member = session.exec(select(ServerMember).where(
+        ServerMember.server_id == server_id, ServerMember.user_id == user_id
+    )).first()
+    if not member:
+        return False
+    assigned = session.exec(select(UserRole).where(UserRole.user_id == user_id)).all()
+    assigned_ids = {row.role_id for row in assigned}
+    roles = session.exec(select(Role).where(Role.server_id == server_id)).all()
+    member_roles = [role for role in roles if role.name == "@everyone" or role.id in assigned_ids]
+    base_allowed = any(bool((role.permissions or {}).get(permission, False)) for role in member_roles)
+    if channel_id is None:
+        return base_allowed
+    overwrites = session.exec(select(ChannelPermission).where(
+        ChannelPermission.channel_id == channel_id,
+        ChannelPermission.role_id.in_([role.id for role in member_roles])
+    )).all() if member_roles else []
+    denied = any(bool((row.deny or {}).get(permission, False)) for row in overwrites)
+    if denied:
+        return False
+    allowed = any(bool((row.allow or {}).get(permission, False)) for row in overwrites)
+    return allowed or base_allowed
+
+
+def require_permission(session: Session, channel: Channel, user_id: int, permission: str):
+    if not has_server_permission(session, channel.server_id, user_id, permission, channel.id):
+        raise HTTPException(status_code=403, detail="Недостаточно прав для этого действия")
 
 
 def require_channel(session: Session, channel_id: int, user_id: int):
@@ -360,6 +401,49 @@ class ChannelInput(BaseModel):
 class ChannelUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=100)
     topic: Optional[str] = Field(default=None, max_length=300)
+
+
+class RoleInput(BaseModel):
+    name: str = Field(min_length=1, max_length=50)
+    color: str = Field(default="#99aab5", pattern=r"^#[0-9a-fA-F]{6}$")
+    permissions: dict[str, bool] = Field(default_factory=dict)
+
+
+class RoleUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    color: Optional[str] = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    permissions: Optional[dict[str, bool]] = None
+
+
+class ChannelPermissionInput(BaseModel):
+    role_id: int
+    allow: dict[str, bool] = Field(default_factory=dict)
+    deny: dict[str, bool] = Field(default_factory=dict)
+
+
+class WebhookInput(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    channel_id: int
+
+
+class WebhookMessageInput(BaseModel):
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class CommunityInput(BaseModel):
+    enabled: bool
+    tag: Optional[str] = Field(default=None, min_length=3, max_length=24, pattern=r"^[a-z0-9-]+$")
+
+
+class AssetInput(BaseModel):
+    name: str = Field(min_length=2, max_length=32, pattern=r"^[A-Za-z0-9_]+$")
+    url: str = Field(min_length=1, max_length=600)
+    asset_type: str = Field(default="emoji", pattern=r"^(emoji|sticker)$")
+
+
+class ActivityInput(BaseModel):
+    enabled: bool
+    activity: Optional[str] = Field(default=None, max_length=100)
 
 
 class FriendInput(BaseModel):
@@ -769,11 +853,17 @@ def get_server(server_id: int, user: User = Depends(current_user), session: Sess
     channels = session.exec(select(Channel).where(Channel.server_id == server_id).order_by(Channel.position)).all()
     memberships = session.exec(select(ServerMember).where(ServerMember.server_id == server_id)).all()
     members = [public_user(member_user) for membership in memberships if (member_user := session.get(User, membership.user_id))]
+    roles = session.exec(select(Role).where(Role.server_id == server_id).order_by(Role.position)).all()
+    assets = session.exec(select(ServerAsset).where(ServerAsset.server_id == server_id)).all()
     return {
         "id": server.id, "name": server.name, "description": server.description,
         "icon_url": server.icon_url, "owner_id": server.owner_id,
-        "channels": [{"id": c.id, "name": c.name, "type": c.type.value, "topic": c.topic, "position": c.position} for c in channels],
+        "community_enabled": server.community_enabled, "community_tag": server.community_tag,
+        "channels": [{"id": c.id, "name": c.name, "type": c.type.value, "topic": c.topic, "position": c.position,
+                      "permissions": has_server_permission(session, server_id, user.id, "view_channels", c.id)} for c in channels],
         "members": members,
+        "roles": [{"id": r.id, "name": r.name, "color": r.color, "permissions": r.permissions, "position": r.position} for r in roles],
+        "assets": [{"id": a.id, "name": a.name, "type": a.asset_type, "url": a.url} for a in assets],
     }
 
 
@@ -789,6 +879,206 @@ def update_server(server_id: int, data: ServerUpdate, user: User = Depends(curre
     session.commit()
     session.refresh(server)
     return {"id": server.id, "name": server.name, "description": server.description, "icon_url": server.icon_url}
+
+
+@app.get("/servers/{server_id}/roles")
+def list_roles(server_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    require_server_member(session, server_id, user.id)
+    rows = session.exec(select(Role).where(Role.server_id == server_id).order_by(Role.position)).all()
+    return [{"id": r.id, "name": r.name, "color": r.color, "permissions": r.permissions, "position": r.position} for r in rows]
+
+
+@app.post("/servers/{server_id}/roles")
+def create_role(server_id: int, data: RoleInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    require_server_owner(session, server_id, user.id)
+    count = len(session.exec(select(Role).where(Role.server_id == server_id)).all())
+    role = Role(server_id=server_id, name=data.name.strip(), color=data.color, permissions=data.permissions, position=count)
+    session.add(role)
+    session.commit()
+    session.refresh(role)
+    return {"id": role.id, "name": role.name, "color": role.color, "permissions": role.permissions, "position": role.position}
+
+
+@app.patch("/roles/{role_id}")
+def update_role(role_id: int, data: RoleUpdate, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    role = session.get(Role, role_id)
+    if not role:
+        raise HTTPException(status_code=404, detail="Role not found")
+    require_server_owner(session, role.server_id, user.id)
+    if role.name == "@everyone":
+        raise HTTPException(status_code=400, detail="Нельзя изменить роль @everyone")
+    for key, value in data.model_dump(exclude_unset=True).items():
+        setattr(role, key, value)
+    session.add(role)
+    session.commit()
+    return {"success": True}
+
+
+@app.post("/roles/{role_id}/members/{member_id}")
+def assign_role(role_id: int, member_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    role = session.get(Role, role_id)
+    if not role:
+        raise HTTPException(status_code=404, detail="Role not found")
+    require_server_owner(session, role.server_id, user.id)
+    require_server_member(session, role.server_id, member_id)
+    existing = session.exec(select(UserRole).where(UserRole.role_id == role_id, UserRole.user_id == member_id)).first()
+    if not existing:
+        session.add(UserRole(role_id=role_id, user_id=member_id))
+        session.commit()
+    return {"success": True}
+
+
+@app.delete("/roles/{role_id}/members/{member_id}")
+def unassign_role(role_id: int, member_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    role = session.get(Role, role_id)
+    if not role:
+        raise HTTPException(status_code=404, detail="Role not found")
+    require_server_owner(session, role.server_id, user.id)
+    row = session.exec(select(UserRole).where(UserRole.role_id == role_id, UserRole.user_id == member_id)).first()
+    if row:
+        session.delete(row)
+        session.commit()
+    return {"success": True}
+
+
+@app.put("/channels/{channel_id}/permissions")
+def set_channel_permissions(channel_id: int, data: ChannelPermissionInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    channel = require_channel(session, channel_id, user.id)
+    require_server_owner(session, channel.server_id, user.id)
+    role = session.get(Role, data.role_id)
+    if not role or role.server_id != channel.server_id:
+        raise HTTPException(status_code=404, detail="Role not found on this server")
+    row = session.exec(select(ChannelPermission).where(
+        ChannelPermission.channel_id == channel_id, ChannelPermission.role_id == role.id
+    )).first()
+    if not row:
+        row = ChannelPermission(channel_id=channel_id, role_id=role.id)
+    row.allow = data.allow
+    row.deny = data.deny
+    session.add(row)
+    session.commit()
+    return {"success": True}
+
+
+@app.get("/servers/{server_id}/webhooks")
+def list_webhooks(server_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    require_server_owner(session, server_id, user.id)
+    rows = session.exec(select(ServerWebhook).where(ServerWebhook.server_id == server_id)).all()
+    return [{"id": w.id, "name": w.name, "channel_id": w.channel_id, "created_at": w.created_at.isoformat()} for w in rows]
+
+
+@app.post("/servers/{server_id}/webhooks")
+def create_webhook(server_id: int, data: WebhookInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    require_server_owner(session, server_id, user.id)
+    channel = session.get(Channel, data.channel_id)
+    if not channel or channel.server_id != server_id or channel.type != ChannelType.TEXT:
+        raise HTTPException(status_code=422, detail="Выбери текстовый канал этого сервера")
+    secret = secrets.token_urlsafe(32)
+    row = ServerWebhook(server_id=server_id, channel_id=channel.id, name=data.name.strip(),
+                        token_hash=hashlib.sha256(secret.encode()).hexdigest(), created_by=user.id)
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return {"id": row.id, "name": row.name, "channel_id": row.channel_id, "token": secret,
+            "url": "/webhooks/" + str(row.id) + "/" + secret}
+
+
+@app.delete("/webhooks/{webhook_id}")
+def delete_webhook(webhook_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    row = session.get(ServerWebhook, webhook_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Webhook not found")
+    require_server_owner(session, row.server_id, user.id)
+    session.delete(row)
+    session.commit()
+    return {"success": True}
+
+
+@app.post("/webhooks/{webhook_id}/{secret}")
+async def execute_webhook(webhook_id: int, secret: str, data: WebhookMessageInput, session: Session = Depends(get_session)):
+    row = session.get(ServerWebhook, webhook_id)
+    digest = hashlib.sha256(secret.encode()).hexdigest()
+    if not row or not hmac.compare_digest(row.token_hash, digest):
+        raise HTTPException(status_code=404, detail="Webhook not found")
+    channel = session.get(Channel, row.channel_id)
+    if not channel:
+        raise HTTPException(status_code=404, detail="Webhook channel not found")
+    message = Message(channel_id=channel.id, user_id=row.created_by, content=data.content)
+    session.add(message)
+    session.commit()
+    session.refresh(message)
+    payload = {"event": "new_message", "channel_id": channel.id,
+               "message": serialize_message(session, message, session.get(User, row.created_by))}
+    await broadcast_channel(session, channel, payload)
+    return {"success": True, "message_id": message.id}
+
+
+@app.patch("/servers/{server_id}/community")
+def update_community(server_id: int, data: CommunityInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    server = require_server_owner(session, server_id, user.id)
+    if data.enabled:
+        tag = (data.tag or "").strip().lower()
+        if not tag:
+            raise HTTPException(status_code=422, detail="Укажи тег сообщества")
+        existing = session.exec(select(Server).where(Server.community_tag == tag, Server.id != server_id)).first()
+        if existing:
+            raise HTTPException(status_code=409, detail="Этот тег уже занят")
+        server.community_enabled = True
+        server.community_tag = tag
+    else:
+        server.community_enabled = False
+        server.community_tag = None
+    session.add(server)
+    session.commit()
+    return {"enabled": server.community_enabled, "tag": server.community_tag}
+
+
+@app.post("/community/{tag}/join")
+def join_community(tag: str, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    server = session.exec(select(Server).where(Server.community_enabled == True, Server.community_tag == tag.lower())).first()
+    if not server:
+        raise HTTPException(status_code=404, detail="Сообщество не найдено")
+    membership = session.exec(select(ServerMember).where(ServerMember.server_id == server.id, ServerMember.user_id == user.id)).first()
+    if not membership:
+        session.add(ServerMember(server_id=server.id, user_id=user.id))
+        session.commit()
+    return {"success": True, "server_id": server.id, "server_name": server.name}
+
+
+@app.post("/servers/{server_id}/assets")
+def create_server_asset(server_id: int, data: AssetInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    require_server_owner(session, server_id, user.id)
+    url = validate_image_url(data.url, "url")
+    if not url or not url.startswith("/uploads/"):
+        raise HTTPException(status_code=422, detail="Загрузи изображение через BazCord")
+    count = len(session.exec(select(ServerAsset).where(ServerAsset.server_id == server_id, ServerAsset.asset_type == data.asset_type)).all())
+    if count >= (50 if data.asset_type == "emoji" else 25):
+        raise HTTPException(status_code=409, detail="Достигнут лимит пользовательских ресурсов")
+    row = ServerAsset(server_id=server_id, name=data.name, asset_type=data.asset_type, url=url, created_by=user.id)
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return {"id": row.id, "name": row.name, "type": row.asset_type, "url": row.url}
+
+
+@app.delete("/assets/{asset_id}")
+def delete_server_asset(asset_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    row = session.get(ServerAsset, asset_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Asset not found")
+    require_server_owner(session, row.server_id, user.id)
+    session.delete(row)
+    session.commit()
+    return {"success": True}
+
+
+@app.patch("/me/activity")
+def update_activity(data: ActivityInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    user.activity_enabled = data.enabled
+    user.game_activity = (data.activity or "").strip()[:100] if data.enabled and data.activity else None
+    session.add(user)
+    session.commit()
+    return {"enabled": user.activity_enabled, "activity": user.game_activity}
 
 
 @app.post("/servers/{server_id}/channels")
@@ -1049,6 +1339,7 @@ async def websocket_endpoint(websocket: WebSocket, access_token: str):
                     try:
                         channel_id = int(data.get("channel_id", 0))
                         channel = require_channel(session, channel_id, user_id)
+                        require_permission(session, channel, user_id, "send_messages")
                     except (ValueError, HTTPException):
                         continue
                     members = session.exec(select(ServerMember).where(ServerMember.server_id == channel.server_id)).all()
@@ -1063,7 +1354,7 @@ async def websocket_endpoint(websocket: WebSocket, access_token: str):
                         channel = require_channel(session, channel_id, user_id)
                     except (ValueError, HTTPException):
                         continue
-                    if channel.type != ChannelType.VOICE:
+                    if channel.type != ChannelType.VOICE or not has_server_permission(session, channel.server_id, user_id, "connect_voice", channel.id):
                         continue
                     room = hub.voice_rooms.setdefault(channel_id, {})
                     previous = [member_id for member_id in room if member_id != user_id]
