@@ -125,7 +125,7 @@ a{color:#c6c9ce}
  </aside>
  <main class="workspace">
   <header class="topbar"><div class="crumb" id="breadcrumb"><strong>Главная</strong></div><div class="channel-topic" id="channelTopic"></div><div class="top-actions">
-   <button class="top-action hide-mobile" data-action="search">⌕ Поиск</button><button class="top-action hide-mobile" id="channelSettingsButton" data-action="channel-settings" hidden>⚙ Канал</button><button class="top-action hide-mobile" id="pinsButton" data-action="pins" hidden>▣ Закрепы</button><button class="top-action hide-mobile" id="inviteButton" data-action="invite" hidden>↗ Пригласить</button><button class="top-action hide-mobile" id="communityButton" data-action="community" hidden>✦ Community</button><button class="top-action" data-action="profile-editor">Профиль</button><button class="top-action primary" data-action="open-friend">＋ Друг</button>
+   <button class="top-action hide-mobile" data-action="search">⌕ Поиск</button><button class="top-action hide-mobile" id="channelSettingsButton" data-action="channel-settings" hidden>⚙ Канал</button><button class="top-action hide-mobile" id="pinsButton" data-action="pins" hidden>▣ Закрепы</button><button class="top-action hide-mobile" id="inviteButton" data-action="invite" hidden>↗ Пригласить</button><button class="top-action" id="communityButton" data-action="community" hidden>✦ Community</button><button class="top-action" data-action="profile-editor">Профиль</button><button class="top-action primary" data-action="open-friend">＋ Друг</button>
   </div></header>
   <div class="content-layout"><section class="center">
    <section class="home-page" id="homePage">
@@ -465,7 +465,7 @@ async function saveCommunityChannelPermissions(){
 }
 async function createCommunityWebhook(){
  const name=$("webhookName").value.trim(),channel_id=Number($("webhookChannel").value);if(!name||!channel_id)return toast("Укажи название и канал");
- try{let w=await api("/servers/"+currentServer.id+"/webhooks",{method:"POST",body:JSON.stringify({name,channel_id})});$("webhookResult").textContent="Секрет вебхука показывается один раз: "+w.url;$("webhookName").value="";await refreshWebhookList();}catch(e){toast(e.message);}
+ try{let w=await api("/servers/"+currentServer.id+"/webhooks",{method:"POST",body:JSON.stringify({name,channel_id})});$("webhookResult").textContent="Секрет вебхука показывается один раз: "+location.origin+w.url;$("webhookName").value="";await refreshWebhookList();}catch(e){toast(e.message);}
 }
 async function removeCommunityWebhook(id){try{await api("/webhooks/"+id,{method:"DELETE"});await refreshWebhookList();}catch(e){toast(e.message);}}
 async function uploadCommunityAsset(){
