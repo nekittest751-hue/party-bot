@@ -1123,9 +1123,21 @@ async def websocket_endpoint(websocket: WebSocket, access_token: str):
                     other_ids = [member_id for member_id in room if member_id != user_id]
                     room[user_id] = websocket
                     await websocket.send_json({"event":"dm_call_state","dm_id":dm_id,"members":other_ids})
+                    other_user_id = dm.user2_id if dm.user1_id == user_id else dm.user1_id
+                    if other_user_id not in room:
+                        await hub.send_user(other_user_id, {"event":"dm_call_incoming","dm_id":dm_id,"from_user":user_id})
                     for peer in list(room.values()):
                         if peer is not websocket:
                             await peer.send_json({"event":"dm_call_user_joined","dm_id":dm_id,"user_id":user_id})
+
+                elif event == "dm_call_reject":
+                    try:
+                        dm_id = int(data.get("dm_id", 0))
+                        dm = require_dm(session, dm_id, user_id)
+                    except (ValueError, HTTPException):
+                        continue
+                    other_user_id = dm.user2_id if dm.user1_id == user_id else dm.user1_id
+                    await hub.send_user(other_user_id, {"event":"dm_call_rejected","dm_id":dm_id,"user_id":user_id})
 
                 elif event == "dm_call_leave":
                     try:
