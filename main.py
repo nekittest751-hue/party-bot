@@ -1135,6 +1135,8 @@ async def rpc_update_activity(data: RpcActivityInput, authorization: Optional[st
     user = session.get(User, credential.user_id)
     if not user:
         raise HTTPException(status_code=401, detail="RPC user not found")
+    if not user.activity_enabled:
+        return {"success": True, "activity": None, "disabled": True}
     activity = (data.activity or "").strip()[:100]
     user.game_activity = activity or None
     user.activity_enabled = bool(activity)
