@@ -4,7 +4,6 @@ import logging
 import mimetypes
 import os
 import secrets
-import io
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -403,10 +402,7 @@ def add_attachments(session: Session, rows: list[dict], message_id: Optional[int
     result = []
     for row in rows:
         url = str(row.get("url", ""))
-        r2_public = os.getenv("R2_PUBLIC_URL", "").rstrip("/")
-        allowed_upload = url.startswith("/uploads/") or (
-            bool(r2_public) and url.startswith(r2_public + "/blobs/")
-        )
+        allowed_upload = url.startswith("/uploads/")
         if not allowed_upload or ".." in url:
             raise HTTPException(status_code=422, detail="Attachment must be uploaded through BazCord")
         filename = str(row.get("filename", "file"))[:255]
@@ -515,51 +511,8 @@ async def upload_file(file: UploadFile = File(...), user: User = Depends(current
     suffix = safe_suffixes[content_type]
     filename = Path(file.filename or "file").name[:255]
 
-    # Optional durable S3-compatible storage. SHA-256 content addressing means
-    # identical bytes reuse one object while each message gets its own attachment row.
-    r2_account = os.getenv("R2_ACCOUNT_ID")
-    r2_bucket = os.getenv("R2_BUCKET")
-    r2_key_id = os.getenv("R2_ACCESS_KEY_ID")
-    r2_secret = os.getenv("R2_SECRET_ACCESS_KEY")
-    r2_public = os.getenv("R2_PUBLIC_URL", "").rstrip("/")
-    if all((r2_account, r2_bucket, r2_key_id, r2_secret, r2_public)):
-        try:
-            import boto3
-            from botocore.config import Config
-            digest = hashlib.sha256(data).hexdigest()
-            object_key = "blobs/" + digest + suffix
-            client = boto3.client(
-                "s3",
-                endpoint_url=f"https://{r2_account}.r2.cloudflarestorage.com",
-                aws_access_key_id=r2_key_id,
-                aws_secret_access_key=r2_secret,
-                region_name="auto",
-                config=Config(signature_version="s3v4"),
-            )
-            object_exists = True
-            try:
-                client.head_object(Bucket=r2_bucket, Key=object_key)
-            except Exception as head_error:
-                code = str(getattr(head_error, "response", {}).get("Error", {}).get("Code", ""))
-                if code not in ("404", "NoSuchKey", "NotFound"):
-                    raise
-                object_exists = False
-                client.put_object(
-                    Bucket=r2_bucket, Key=object_key, Body=data,
-                    ContentType=content_type,
-                    CacheControl="public, max-age=31536000, immutable",
-                )
-            return {
-                "url": r2_public + "/" + object_key,
-                "filename": filename,
-                "content_type": content_type,
-                "size": len(data),
-                "deduplicated": object_exists,
-            }
-        except Exception as exc:
-            logger.exception("R2 upload failed: %s", type(exc).__name__)
-            raise HTTPException(status_code=502, detail="Не удалось сохранить файл в облачное хранилище")
-
+    # Single-service mode: files live alongside the FastAPI app on Render.
+    # Render Free has ephemeral storage; this is intentionally simple for the prototype.
     stored_name = secrets.token_hex(16) + suffix
     (UPLOAD_DIR / stored_name).write_bytes(data)
     return {
