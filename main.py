@@ -72,6 +72,7 @@ def migrate_columns():
             "community_tag": "VARCHAR(24)",
         },
         "channels": {"topic": "VARCHAR(300)"},
+        "roles": {"position": "INTEGER DEFAULT 0 NOT NULL"},
         "messages": {
             "reply_to_id": "INTEGER",
             "pinned": "BOOLEAN DEFAULT FALSE NOT NULL",
@@ -173,6 +174,7 @@ def public_user(user: User) -> dict:
         "accent_color": user.accent_color or "#5865f2",
         "status": user.status.value if isinstance(user.status, UserStatus) else str(user.status),
         "game_activity": user.game_activity if user.activity_enabled else None,
+        "activity_enabled": bool(user.activity_enabled),
     }
 
 
