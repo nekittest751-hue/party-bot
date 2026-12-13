@@ -403,7 +403,11 @@ def add_attachments(session: Session, rows: list[dict], message_id: Optional[int
     result = []
     for row in rows:
         url = str(row.get("url", ""))
-        if not url.startswith("/uploads/") or ".." in url:
+        r2_public = os.getenv("R2_PUBLIC_URL", "").rstrip("/")
+        allowed_upload = url.startswith("/uploads/") or (
+            bool(r2_public) and url.startswith(r2_public + "/blobs/")
+        )
+        if not allowed_upload or ".." in url:
             raise HTTPException(status_code=422, detail="Attachment must be uploaded through BazCord")
         filename = str(row.get("filename", "file"))[:255]
         content_type = str(row.get("content_type", "application/octet-stream"))[:100]
@@ -532,12 +536,14 @@ async def upload_file(file: UploadFile = File(...), user: User = Depends(current
                 region_name="auto",
                 config=Config(signature_version="s3v4"),
             )
+            object_exists = True
             try:
                 client.head_object(Bucket=r2_bucket, Key=object_key)
             except Exception as head_error:
                 code = str(getattr(head_error, "response", {}).get("Error", {}).get("Code", ""))
                 if code not in ("404", "NoSuchKey", "NotFound"):
                     raise
+                object_exists = False
                 client.put_object(
                     Bucket=r2_bucket, Key=object_key, Body=data,
                     ContentType=content_type,
@@ -548,7 +554,7 @@ async def upload_file(file: UploadFile = File(...), user: User = Depends(current
                 "filename": filename,
                 "content_type": content_type,
                 "size": len(data),
-                "deduplicated": True,
+                "deduplicated": object_exists,
             }
         except Exception as exc:
             logger.exception("R2 upload failed: %s", type(exc).__name__)
