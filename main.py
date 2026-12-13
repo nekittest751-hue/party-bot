@@ -860,7 +860,7 @@ def get_server(server_id: int, user: User = Depends(current_user), session: Sess
         "icon_url": server.icon_url, "owner_id": server.owner_id,
         "community_enabled": server.community_enabled, "community_tag": server.community_tag,
         "channels": [{"id": c.id, "name": c.name, "type": c.type.value, "topic": c.topic, "position": c.position,
-                      "permissions": has_server_permission(session, server_id, user.id, "view_channels", c.id)} for c in channels],
+                      "permissions": has_server_permission(session, server_id, user.id, "view_channels", c.id)} for c in channels if has_server_permission(session, server_id, user.id, "view_channels", c.id)],
         "members": members,
         "roles": [{"id": r.id, "name": r.name, "color": r.color, "permissions": r.permissions, "position": r.position} for r in roles],
         "assets": [{"id": a.id, "name": a.name, "type": a.asset_type, "url": a.url} for a in assets],
@@ -1131,7 +1131,8 @@ def delete_channel(channel_id: int, user: User = Depends(current_user), session:
 
 @app.get("/channels/{channel_id}/messages")
 def get_channel_messages(channel_id: int, limit: int = 75, before_id: Optional[int] = None, user: User = Depends(current_user), session: Session = Depends(get_session)):
-    require_channel(session, channel_id, user.id)
+    channel = require_channel(session, channel_id, user.id)
+    require_permission(session, channel, user.id, "view_channels")
     query = select(Message).where(Message.channel_id == channel_id)
     if before_id:
         query = query.where(Message.id < before_id)
@@ -1142,6 +1143,7 @@ def get_channel_messages(channel_id: int, limit: int = 75, before_id: Optional[i
 @app.post("/channels/{channel_id}/messages")
 async def create_channel_message(channel_id: int, data: MessageInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
     channel = require_channel(session, channel_id, user.id)
+    require_permission(session, channel, user.id, "send_messages")
     if channel.type != ChannelType.TEXT:
         raise HTTPException(status_code=400, detail="Cannot post in a voice channel")
     if not data.content.strip() and not data.attachments:
