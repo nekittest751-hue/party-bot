@@ -334,6 +334,11 @@ class LoginInput(BaseModel):
     password: str
 
 
+class PasswordChangeInput(BaseModel):
+    current_password: str = Field(min_length=8, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class ServerInput(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     icon_url: Optional[str] = None
@@ -437,6 +442,18 @@ def login(data: LoginInput, session: Session = Depends(get_session)):
     if not user or not verify_password(data.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Incorrect username or password")
     return {"access_token": create_token(user.id), "token_type": "bearer", "user": public_user(user)}
+
+
+@app.post("/change-password")
+def change_password(data: PasswordChangeInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    if not verify_password(data.current_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="Текущий пароль указан неверно")
+    if data.current_password == data.new_password:
+        raise HTTPException(status_code=422, detail="Новый пароль должен отличаться от текущего")
+    user.password_hash = hash_password(data.new_password)
+    session.add(user)
+    session.commit()
+    return {"success": True, "message": "Пароль успешно изменён"}
 
 
 @app.get("/me")
