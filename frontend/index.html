@@ -183,7 +183,7 @@ a{color:#c6c9ce}
 "use strict";
 const $=id=>document.getElementById(id);
 let token=localStorage.getItem("bazcord_token"),me=null,servers=[],currentServer=null,currentChannel=null,currentDM=null,friends=[],dms=[],socket=null,reconnectTimer=null,reconnectCount=0,voiceChannel=null,localStream=null,peers=new Map(),pendingIceCandidates=new Map(),userCache=new Map(),replyTarget=null,stagedFiles=[],typingClear=null,lastInvite="";
-let screenStream=null,cameraStream=null;
+let screenStream=null,cameraStream=null,stageStreams=new Map();
 let voiceParticipants=new Set(),unreadCounts=JSON.parse(localStorage.getItem("bazcord_unread")||"{}"),callStream=null,callPeers=new Map(),callDM=null,callPendingIce=new Map(),notificationPermissionRequested=false;
 const userTimeZone=Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";
 const WS=location.origin.replace(/^http/,"ws"),fontNames=["sans","rounded","serif","mono","display"],decoMarks={sparkle:"✦",crown:"♛",flower:"✿"},statusNames={online:"В сети",idle:"Неактивен",dnd:"Не беспокоить",offline:"Невидимый"};
@@ -339,7 +339,7 @@ function sendSignal(uid,signal){if(socket&&socket.readyState===WebSocket.OPEN)so
 async function createPeer(uid,initiator){if(peers.has(uid)||!localStream)return;let pc=new RTCPeerConnection(rtcConfig);peers.set(uid,pc);localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));[screenStream,cameraStream].filter(Boolean).forEach(stream=>stream.getTracks().forEach(t=>pc.addTrack(t,stream)));pc.onicecandidate=e=>{if(e.candidate)sendSignal(uid,{type:"ice-candidate",candidate:e.candidate});};pc.ontrack=e=>{if(e.track.kind==="video"){openVoiceStage();stageSound("share");attachStageVideo(uid,e.streams[0]);}else{let a=document.getElementById("audio-"+uid);if(!a){a=document.createElement("audio");a.id="audio-"+uid;a.autoplay=true;a.playsInline=true;document.body.append(a);}a.srcObject=e.streams[0];a.play().catch(()=>{});}};if(initiator){let offer=await pc.createOffer();await pc.setLocalDescription(offer);sendSignal(uid,{type:"offer",sdp:pc.localDescription});}}
 async function flushPendingIceCandidates(uid,pc){let queued=pendingIceCandidates.get(uid)||[];pendingIceCandidates.delete(uid);for(const candidate of queued){try{await pc.addIceCandidate(new RTCIceCandidate(candidate));}catch(e){console.warn("BazCord ICE candidate skipped:",e);}}}
 async function receiveSignal(uid,s){try{let pc=peers.get(uid);if(s.type==="offer"){if(!pc)await createPeer(uid,false);pc=peers.get(uid);if(!pc)return;await pc.setRemoteDescription(new RTCSessionDescription(s.sdp));await flushPendingIceCandidates(uid,pc);let answer=await pc.createAnswer();await pc.setLocalDescription(answer);sendSignal(uid,{type:"answer",sdp:pc.localDescription});}else if(s.type==="answer"&&pc){await pc.setRemoteDescription(new RTCSessionDescription(s.sdp));await flushPendingIceCandidates(uid,pc);}else if(s.type==="ice-candidate"){if(pc&&pc.remoteDescription)await pc.addIceCandidate(new RTCIceCandidate(s.candidate));else{let queued=pendingIceCandidates.get(uid)||[];queued.push(s.candidate);pendingIceCandidates.set(uid,queued);}}}catch(e){console.error("BazCord WebRTC:",e);}}
-function closePeer(uid){let p=peers.get(uid);if(p)p.close();peers.delete(uid);pendingIceCandidates.delete(uid);document.getElementById("audio-"+uid)?.remove();}
+function closePeer(uid){let p=peers.get(uid);if(p)p.close();peers.delete(uid);pendingIceCandidates.delete(uid);document.getElementById("audio-"+uid)?.remove();for(const [key,row] of stageStreams){if(Number(row.uid)===Number(uid))stageStreams.delete(key);}renderVoiceStage();}
 function toggleMute(){if(!localStream)return;let t=localStream.getAudioTracks()[0];if(!t)return;t.enabled=!t.enabled;$("muteButton").textContent=t.enabled?"🎙 Микрофон":"🔇 Выключен";}
 async function leaveVoice(){stageSound("exit");if(screenStream)await stopScreenShare();if(cameraStream)await stopVoiceCamera();$("voiceStage")?.classList.remove("show");if(voiceChannel!==null&&socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({event:"voice_leave",channel_id:voiceChannel}));peers.forEach((p,id)=>closePeer(id));if(localStream)localStream.getTracks().forEach(t=>t.stop());localStream=null;voiceChannel=null;voiceParticipants.clear();document.querySelectorAll("audio[id^='audio-']").forEach(a=>a.remove());$("voiceLive")?.remove();renderVoiceRoster();}
 
@@ -491,7 +491,7 @@ function renderVoiceStage(){
  if(!$("stageGrid"))return;
  const ids=Array.from(voiceParticipants);if(!ids.includes(Number(me.id)))ids.unshift(Number(me.id));
  $("stageGrid").innerHTML=ids.map(uid=>{let u=userCache.get(Number(uid))||(currentServer?.members||[]).find(x=>Number(x.id)===Number(uid));return '<div class="stage-card" id="stage-card-'+uid+'"><div class="stage-avatar">'+esc((u?displayName(u):"У").charAt(0).toUpperCase())+'</div><div class="stage-name">'+esc(uid===Number(me.id)?"Ты":u?displayName(u):"Участник #"+uid)+'</div></div>';}).join("");
- document.querySelectorAll("video[data-stage-user]").forEach(v=>{let card=$("stage-card-"+v.dataset.stageUser);if(card&&!card.querySelector("video"))card.append(v);});
+ for(const row of stageStreams.values()){let card=$("stage-card-"+row.uid);if(card){let video=document.createElement("video");video.autoplay=true;video.playsInline=true;video.muted=Number(row.uid)===Number(me.id);video.dataset.stageUser=row.uid;video.dataset.stageStream=row.stream.id;video.srcObject=row.stream;card.prepend(video);}}
 }
 async function startScreenShare(){
  if(voiceChannel===null)return toast("Сначала подключись к голосовому каналу");
@@ -506,8 +506,7 @@ async function addOutgoingTracks(stream){
  for(const [uid,pc] of peers){for(const track of stream.getTracks()){if(!pc.getSenders().some(s=>s.track&&s.track.id===track.id))pc.addTrack(track,stream);}let offer=await pc.createOffer();await pc.setLocalDescription(offer);sendSignal(uid,{type:"offer",sdp:pc.localDescription});}
 }
 function attachStageVideo(uid,stream){
- let card=$("stage-card-"+uid);if(!card){renderVoiceStage();card=$("stage-card-"+uid);}if(!card)return;
- let video=Array.from(card.querySelectorAll("video")).find(v=>v.dataset.stageStream===stream.id);if(!video){video=document.createElement("video");video.autoplay=true;video.playsInline=true;video.muted=Number(uid)===Number(me.id);video.dataset.stageUser=uid;video.dataset.stageStream=stream.id;card.prepend(video);}video.srcObject=stream;
+ const key=String(uid)+":"+stream.id;stageStreams.set(key,{uid:Number(uid),stream});stream.getTracks().forEach(track=>track.addEventListener("ended",()=>{stageStreams.delete(key);renderVoiceStage();},{once:true}));renderVoiceStage();
 }
 async function stopScreenShare(){if(screenStream){let old=screenStream;screenStream=null;await removeOutgoingStream(old);old.getTracks().forEach(t=>t.stop());}stageSound("exit");}
 async function stopVoiceCamera(){if(cameraStream){let old=cameraStream;cameraStream=null;await removeOutgoingStream(old);old.getTracks().forEach(t=>t.stop());}}
