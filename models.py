@@ -111,6 +111,14 @@ class ServerWebhook(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utc_now)
 
 
+class RpcCredential(SQLModel, table=True):
+    __tablename__ = "rpc_credentials"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    token_hash: str = Field(max_length=64, unique=True, index=True)
+    created_at: datetime = Field(default_factory=utc_now)
+
+
 class ServerAsset(SQLModel, table=True):
     __tablename__ = "server_assets"
     id: Optional[int] = Field(default=None, primary_key=True)
