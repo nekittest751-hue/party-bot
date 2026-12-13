@@ -21,7 +21,7 @@ from sqlmodel import Session, SQLModel, create_engine, select
 from models import (
     Attachment, Channel, ChannelPermission, ChannelType, DM, DMMessage, DMReaction, Friend,
     FriendStatus, Message, MessageReaction, Role, Server, ServerAsset, ServerInvite,
-    ServerMember, ServerWebhook, User, UserRole, UserStatus
+    ServerMember, ServerWebhook, RpcCredential, User, UserRole, UserStatus
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -445,6 +445,10 @@ class AssetInput(BaseModel):
 
 class ActivityInput(BaseModel):
     enabled: bool
+    activity: Optional[str] = Field(default=None, max_length=100)
+
+
+class RpcActivityInput(BaseModel):
     activity: Optional[str] = Field(default=None, max_length=100)
 
 
@@ -1097,6 +1101,46 @@ def delete_server_asset(asset_id: int, user: User = Depends(current_user), sessi
     session.delete(row)
     session.commit()
     return {"success": True}
+
+
+@app.post("/me/rpc-token")
+def create_rpc_token(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    for old in session.exec(select(RpcCredential).where(RpcCredential.user_id == user.id)).all():
+        session.delete(old)
+    token = secrets.token_urlsafe(32)
+    session.add(RpcCredential(user_id=user.id, token_hash=hashlib.sha256(token.encode()).hexdigest()))
+    session.commit()
+    return {"token": token, "warning": "Сохрани ключ сейчас: повторно показать его нельзя."}
+
+
+@app.delete("/me/rpc-token")
+def revoke_rpc_token(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    for row in session.exec(select(RpcCredential).where(RpcCredential.user_id == user.id)).all():
+        session.delete(row)
+    user.activity_enabled = False
+    user.game_activity = None
+    session.add(user)
+    session.commit()
+    return {"success": True}
+
+
+@app.patch("/rpc/activity")
+def rpc_update_activity(data: RpcActivityInput, authorization: Optional[str] = Header(default=None), session: Session = Depends(get_session)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="RPC token required")
+    token_hash = hashlib.sha256(authorization[7:].encode()).hexdigest()
+    credential = session.exec(select(RpcCredential).where(RpcCredential.token_hash == token_hash)).first()
+    if not credential:
+        raise HTTPException(status_code=401, detail="Invalid RPC token")
+    user = session.get(User, credential.user_id)
+    if not user:
+        raise HTTPException(status_code=401, detail="RPC user not found")
+    activity = (data.activity or "").strip()[:100]
+    user.game_activity = activity or None
+    user.activity_enabled = bool(activity)
+    session.add(user)
+    session.commit()
+    return {"success": True, "activity": user.game_activity}
 
 
 @app.patch("/me/activity")
