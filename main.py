@@ -1125,7 +1125,7 @@ def revoke_rpc_token(user: User = Depends(current_user), session: Session = Depe
 
 
 @app.patch("/rpc/activity")
-def rpc_update_activity(data: RpcActivityInput, authorization: Optional[str] = Header(default=None), session: Session = Depends(get_session)):
+async def rpc_update_activity(data: RpcActivityInput, authorization: Optional[str] = Header(default=None), session: Session = Depends(get_session)):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="RPC token required")
     token_hash = hashlib.sha256(authorization[7:].encode()).hexdigest()
@@ -1140,6 +1140,17 @@ def rpc_update_activity(data: RpcActivityInput, authorization: Optional[str] = H
     user.activity_enabled = bool(activity)
     session.add(user)
     session.commit()
+    memberships = session.exec(select(ServerMember.server_id).where(ServerMember.user_id == user.id)).all()
+    recipients = set()
+    if memberships:
+        shared = session.exec(select(ServerMember.user_id).where(ServerMember.server_id.in_(memberships))).all()
+        recipients.update(shared)
+    relations = session.exec(select(Friend).where(
+        Friend.status == FriendStatus.ACCEPTED,
+        (Friend.user_id == user.id) | (Friend.friend_id == user.id)
+    )).all()
+    recipients.update(row.friend_id if row.user_id == user.id else row.user_id for row in relations)
+    await hub.broadcast(recipients - {user.id}, {"event": "activity", "user_id": user.id, "activity": user.game_activity})
     return {"success": True, "activity": user.game_activity}
 
 
