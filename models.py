@@ -42,6 +42,8 @@ class User(SQLModel, table=True):
     decoration: str = Field(default="none", max_length=24)
     profile_effect: str = Field(default="none", max_length=24)
     accent_color: str = Field(default="#5865f2", max_length=7)
+    game_activity: Optional[str] = Field(default=None, max_length=100)
+    activity_enabled: bool = Field(default=False)
     status: UserStatus = Field(default=UserStatus.OFFLINE)
     created_at: datetime = Field(default_factory=utc_now)
 
@@ -53,6 +55,8 @@ class Server(SQLModel, table=True):
     owner_id: int = Field(foreign_key="users.id", index=True)
     icon_url: Optional[str] = Field(default=None, max_length=600)
     description: Optional[str] = Field(default=None, max_length=500)
+    community_enabled: bool = Field(default=False)
+    community_tag: Optional[str] = Field(default=None, max_length=24, sa_column_kwargs={"unique": True, "index": True})
     created_at: datetime = Field(default_factory=utc_now)
 
 
@@ -83,6 +87,39 @@ class Role(SQLModel, table=True):
     name: str = Field(max_length=50)
     color: str = Field(default="#99aab5", max_length=7)
     permissions: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    position: int = Field(default=0)
+
+
+class ChannelPermission(SQLModel, table=True):
+    __tablename__ = "channel_permissions"
+    __table_args__ = (UniqueConstraint("channel_id", "role_id"),)
+    id: Optional[int] = Field(default=None, primary_key=True)
+    channel_id: int = Field(foreign_key="channels.id", index=True)
+    role_id: int = Field(foreign_key="roles.id", index=True)
+    allow: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    deny: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+
+
+class ServerWebhook(SQLModel, table=True):
+    __tablename__ = "server_webhooks"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    server_id: int = Field(foreign_key="servers.id", index=True)
+    channel_id: int = Field(foreign_key="channels.id", index=True)
+    name: str = Field(max_length=80)
+    token_hash: str = Field(max_length=128)
+    created_by: int = Field(foreign_key="users.id", index=True)
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class ServerAsset(SQLModel, table=True):
+    __tablename__ = "server_assets"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    server_id: int = Field(foreign_key="servers.id", index=True)
+    name: str = Field(max_length=32)
+    asset_type: str = Field(max_length=12)
+    url: str = Field(max_length=600)
+    created_by: int = Field(foreign_key="users.id", index=True)
+    created_at: datetime = Field(default_factory=utc_now)
 
 
 class UserRole(SQLModel, table=True):
