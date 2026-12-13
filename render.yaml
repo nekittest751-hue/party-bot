@@ -13,3 +13,5 @@ services:
         generateValue: true
       - key: DATABASE_URL
         value: sqlite:///./bazcord.db
+      - key: UPLOAD_DIR
+        value: uploads
