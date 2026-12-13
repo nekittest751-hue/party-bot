@@ -943,6 +943,31 @@ def unassign_role(role_id: int, member_id: int, user: User = Depends(current_use
     return {"success": True}
 
 
+@app.delete("/roles/{role_id}")
+def delete_role(role_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    role = session.get(Role, role_id)
+    if not role:
+        raise HTTPException(status_code=404, detail="Role not found")
+    require_server_owner(session, role.server_id, user.id)
+    if role.name == "@everyone":
+        raise HTTPException(status_code=400, detail="Нельзя удалить роль @everyone")
+    for row in session.exec(select(UserRole).where(UserRole.role_id == role_id)).all():
+        session.delete(row)
+    for row in session.exec(select(ChannelPermission).where(ChannelPermission.role_id == role_id)).all():
+        session.delete(row)
+    session.delete(role)
+    session.commit()
+    return {"success": True}
+
+
+@app.get("/channels/{channel_id}/permissions")
+def get_channel_permissions(channel_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    channel = require_channel(session, channel_id, user.id)
+    require_server_owner(session, channel.server_id, user.id)
+    rows = session.exec(select(ChannelPermission).where(ChannelPermission.channel_id == channel_id)).all()
+    return [{"role_id": row.role_id, "allow": row.allow, "deny": row.deny} for row in rows]
+
+
 @app.put("/channels/{channel_id}/permissions")
 def set_channel_permissions(channel_id: int, data: ChannelPermissionInput, user: User = Depends(current_user), session: Session = Depends(get_session)):
     channel = require_channel(session, channel_id, user.id)
