@@ -5,3 +5,4 @@ sqlalchemy==2.0.40
 python-jose[cryptography]==3.4.0
 psycopg2-binary==2.9.10
 python-multipart==0.0.20
+boto3==1.38.27
