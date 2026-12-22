@@ -58,6 +58,8 @@ nav{flex-basis:180px}nav button{font-size:16px;padding:14px}
 <div id="authGate"><div id="authCard"><h1>🦆 Утиный кликер</h1><p>Войди, чтобы сохранить прогресс в аккаунте</p><form id="authForm"><input id="authLogin" autocomplete="username" minlength="3" maxlength="24" placeholder="Логин" required pattern="[A-Za-zА-Яа-яЁё0-9_-]+"><input id="authPassword" type="password" autocomplete="current-password" minlength="8" maxlength="128" placeholder="Пароль (от 8 символов)" required><button id="loginBtn" type="submit">Войти</button><button id="registerBtn" type="button" class="secondary">Зарегистрироваться</button></form>
 <div id="authDivider">ИЛИ</div><button id="localBtn" class="secondary">🦆 Играть локально</button><div id="authError" role="status"></div></div></div>
 <div id="accountBar"></div>
+<div id="winterBanner" role="status"><span class="winterBannerMark">❄</span><div><b>ЗИМНИЙ СЕЗОН ПРОДЛЁН!</b><small>Праздничные трости и зимние награды доступны до 2 февраля 2027</small></div><span class="winterBannerDuck" aria-hidden="true">🦆</span></div>
+<div id="winterSnow" aria-hidden="true"></div>
 <main>
 <div class="box wallet"><span id="rub"></span><span id="btc"></span></div>
 <p id="info"></p>
@@ -462,4 +464,19 @@ show(tab);
  };
 })();
 
+</script><style>
+#winterBanner{width:min(1100px,calc(100% - 24px));margin:10px auto 14px;padding:10px 16px;display:flex;align-items:center;gap:12px;border:2px solid #e8c65c;border-radius:15px;background:linear-gradient(105deg,#142c58,#28568d 58%,#18345f);color:#fff4c9;box-shadow:0 4px 16px #071a3b55;position:relative;overflow:hidden}
+#winterBanner:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,#ffffff12 48%,transparent 70%);pointer-events:none}
+.winterBannerMark{font-size:26px;color:#c9eaff}.winterBannerDuck{margin-left:auto;font-size:30px;filter:drop-shadow(0 2px 2px #0006)}
+#winterBanner b{display:block;font-size:14px;letter-spacing:.7px}.winterBanner small{display:block;margin-top:3px;color:#e3efff;font-size:12px}
+#winterSnow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9000}
+.winterFlake{position:absolute;top:-24px;color:#fff;text-shadow:0 0 5px #bde8ff;font-family:Arial,sans-serif;user-select:none;animation:winterFall linear infinite;opacity:.85}
+@keyframes winterFall{0%{transform:translate3d(0,-5vh,0) rotate(0)}100%{transform:translate3d(var(--drift),110vh,0) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.winterFlake{animation:none;display:none}}
+@media(max-width:520px){#winterBanner{margin:8px auto;padding:9px 11px}.winterBanner b{font-size:12px}.winterBanner small{font-size:10px}.winterBannerDuck{font-size:24px}}
+</style>
+<script>
+(()=>{const root=document.getElementById('winterSnow');if(!root||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+for(let i=0;i<34;i++){const f=document.createElement('span');f.className='winterFlake';f.textContent='❄';f.style.left=(Math.random()*100)+'%';f.style.fontSize=(9+Math.random()*13)+'px';f.style.opacity=(.35+Math.random()*.55).toFixed(2);f.style.animationDuration=(9+Math.random()*15)+'s';f.style.animationDelay=(-Math.random()*22)+'s';f.style.setProperty('--drift',(Math.random()*120-60)+'px');root.appendChild(f)}
+})();
 </script></body></html>
