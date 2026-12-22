@@ -361,7 +361,7 @@ show(tab);
   cleanup.observe(document.body,{childList:true,subtree:true});
   paint();
  };
- window.dcStartTutorial=()=>{if(!document.getElementById('authGate')?.hidden){const gate=document.getElementById('authGate');if(gate)gate.hidden=true;}tut()};
+ window.dcStartTutorial=()=>{if(!document.getElementById('authGate')?.hidden)return;document.getElementById('dcOverlay')?.remove();tut()};
  const launchTutorial=()=>{if(document.getElementById('authGate')?.hidden&&!localStorage.getItem('dcTutorial101')&&!document.getElementById('dcOverlay'))setTimeout(()=>{if(document.getElementById('authGate')?.hidden&&!localStorage.getItem('dcTutorial101')&&!document.getElementById('dcOverlay'))tut()},350)};
  window.addEventListener('duck-auth-ready',launchTutorial);
  const launchWatch=new MutationObserver(launchTutorial);
