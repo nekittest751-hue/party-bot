@@ -390,22 +390,71 @@ show(tab);
 })();
 
 
-/* Таблица истории обновлений */
-(()=>{const log=document.getElementById('log');if(!log)return;log.onclick=()=>{
- const o=document.createElement('div');o.id='dcOverlay';
- o.innerHTML='<div id="dcPanel" class="dcUpdatePanel"><h2>📜 История обновлений</h2><p>Все изменения Утиного кликера</p><div class="dcUpdateScroll"><table class="dcUpdates"><thead><tr><th>Версия</th><th>Дата</th><th>Изменения</th></tr></thead><tbody>'+
- '<tr><td><b>1.02</b></td><td>22.12.2026</td><td>Новогодний режим, сезонные трости и зимние предметы доступны до 2 февраля 2027 года.</td></tr>'+
- '<tr><td><b>1.01</b></td><td>22.12.2026</td><td>Практический туториал, уведомления о достижениях, красные индикаторы, таблица лидеров и анимированный подарок.</td></tr>'+
- '<tr><td><b>1.00</b></td><td>Декабрь 2026</td><td>Новогодний режим, снег, сезонная валюта, события, новые предметы и ежедневный подарок.</td></tr>'+
- '<tr><td><b>0.6</b></td><td>Ранее</td><td>Новогодний режим и снежная погода.</td></tr>'+
- '<tr><td><b>0.5</b></td><td>Ранее</td><td>Уровни, пруд, задания, биржа и гусь-босс.</td></tr>'+
- '<tr><td><b>0.4</b></td><td>Ранее</td><td>Адаптация интерфейса для компьютеров.</td></tr>'+
- '<tr><td><b>0.3</b></td><td>Ранее</td><td>Категории улучшений и еда.</td></tr>'+
- '<tr><td><b>0.2</b></td><td>Ранее</td><td>Золотое яйцо, достижения и перерождение.</td></tr>'+
- '<tr><td><b>0.1</b></td><td>Ранее</td><td>Первая версия кликера.</td></tr>'+
- '</tbody></table></div><button class="dcAction" id="dcLogClose">Закрыть</button></div>';
- document.head.insertAdjacentHTML('beforeend','<style>.dcUpdatePanel{max-width:720px!important;width:100%;text-align:left}.dcUpdatePanel h2,.dcUpdatePanel>p{text-align:center}.dcUpdateScroll{max-height:58vh;overflow:auto;border:1px solid #d5dbea;border-radius:12px}.dcUpdates{width:100%;border-collapse:collapse;font-size:13px;background:#fff;color:#23304a}.dcUpdates th,.dcUpdates td{padding:10px 8px;border-bottom:1px solid #dce3ef;text-align:left;vertical-align:top}.dcUpdates th{position:sticky;top:0;background:#eaf2ff;z-index:1}.dcUpdates td:first-child{white-space:nowrap}.dcUpdates tr:nth-child(even){background:#f6f9ff}@media(max-width:420px){.dcUpdates{font-size:11px}.dcUpdates th,.dcUpdates td{padding:7px 5px}}</style>');
- document.body.append(o);o.querySelector('#dcLogClose').onclick=()=>o.remove();localStorage.setItem('dcUpdate101Seen','1');const dot=document.getElementById('dcMoreDot');if(dot)dot.style.display='none';
-}})();
+/* Карточки обновлений — возвращён прежний формат с иллюстрацией и описанием */
+(()=>{
+ const log=document.getElementById('log');if(!log)return;
+ log.onclick=()=>{
+  document.getElementById('dcOverlay')?.remove();
+  const o=document.createElement('div');o.id='dcOverlay';
+  o.innerHTML=`
+   <div id="dcPanel" class="dcReleasePanel">
+    <div class="dcReleaseHero">
+     <svg viewBox="0 0 640 230" role="img" aria-label="Новогодняя утка в зимнем лесу">
+      <defs><linearGradient id="dcSky" x2="0" y2="1"><stop stop-color="#132b62"/><stop offset="1" stop-color="#6da8e8"/></linearGradient><linearGradient id="dcSnow" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#d9efff"/></linearGradient></defs>
+      <rect width="640" height="230" rx="18" fill="url(#dcSky)"/>
+      <circle cx="520" cy="48" r="25" fill="#fff3bd" opacity=".9"/>
+      <path d="M0 170 Q100 135 205 177 T420 166 T640 158 V230 H0Z" fill="#d7ecff"/>
+      <g fill="#eaf6ff" opacity=".85"><circle cx="70" cy="38" r="3"/><circle cx="160" cy="80" r="4"/><circle cx="300" cy="35" r="3"/><circle cx="430" cy="90" r="4"/><circle cx="580" cy="125" r="3"/><circle cx="360" cy="135" r="3"/></g>
+      <g stroke="#18345e" stroke-width="7" stroke-linejoin="round"><ellipse cx="300" cy="166" rx="100" ry="48" fill="#ffda38"/><circle cx="300" cy="103" r="58" fill="#ffda38"/><path d="M348 105 Q405 91 430 117 Q410 140 350 132Z" fill="#ff982e"/><circle cx="320" cy="94" r="9" fill="#fff" stroke="none"/><circle cx="322" cy="96" r="5" fill="#18243c" stroke="none"/><path d="M252 162 Q300 132 348 162 Q320 202 270 184Z" fill="#ffc400"/></g>
+      <path d="M258 57 Q248 20 300 18 Q353 19 342 62Z" fill="#e72f48" stroke="#fff" stroke-width="7"/><path d="M252 57 Q300 42 345 58" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/><circle cx="344" cy="29" r="11" fill="#fff"/>
+      <g fill="#fff" opacity=".9"><path d="M105 105l4 10 10 4-10 4-4 10-4-10-10-4 10-4Z"/><path d="M490 160l4 10 10 4-10 4-4 10-4-10-10-4 10-4Z"/></g>
+     </svg>
+     <div class="dcReleaseHeroText"><span>ЗИМНИЙ СЕЗОН</span><h2>Утиный кликер</h2><p>Большие обновления, новые возможности и праздничная атмосфера.</p></div>
+    </div>
+    <div class="dcReleaseLatest"><div class="dcReleaseTop"><span class="dcReleaseVersion">ВЕРСИЯ 1.02</span><span class="dcReleaseDate">22 декабря 2026</span></div>
+     <h3>Зима остаётся с нами!</h3><p>Продлили новогоднее событие: сезонные трости и зимние предметы будут доступны до 2 февраля 2027 года включительно. Можно спокойно собирать валюту и украшать свою утку.</p>
+     <div class="dcReleaseFeatures"><div><b>❄️ Дольше праздник</b><small>Зимний сезон продлён до 2 февраля.</small></div><div><b>🍭 Сезонные трости</b><small>Время накопить праздничную валюту.</small></div><div><b>🎁 Зимний магазин</b><small>Сезонные предметы остаются доступны.</small></div></div>
+    </div>
+    <div class="dcReleaseCard"><div class="dcReleaseTop"><span class="dcReleaseVersion">ВЕРСИЯ 1.01</span><span class="dcReleaseDate">22 декабря 2026</span></div><h3>Игра стала понятнее и живее</h3><p>Добавили интерактивное обучение: оно показывает действия прямо во время игры. Теперь проще разобраться с улучшениями, магазином и достижениями.</p><ul><li>📘 Практический туториал с проверкой действий и возможностью пропуска.</li><li>🔴 Красные индикаторы показывают новые достижения и события.</li><li>🔔 Уведомления появляются сверху справа и не теряются среди меню.</li><li>🏆 Таблица лидеров по рублям, биткоинам и перерождениям.</li><li>🎁 Подарок дня получил анимацию открытия и красивый показ награды.</li></ul></div>
+    <div class="dcReleaseCard"><div class="dcReleaseTop"><span class="dcReleaseVersion">ВЕРСИЯ 1.00</span><span class="dcReleaseDate">Декабрь 2026</span></div><h3>Большое новогоднее обновление</h3><p>Кликер преобразился к зиме: снег, сезонная валюта, праздничные предметы и события добавили новые способы развивать свою утку.</p><ul><li>🎄 Новогодний режим и снежная погода.</li><li>🍭 Сезонные трости и отдельная категория предметов.</li><li>🌨️ Метель, дождь и кофеин — события с разными эффектами.</li><li>🍟 Новая еда, включая чипсы со вкусом гуся.</li><li>🎁 Ежедневный подарок и новые анимации.</li></ul></div>
+    <details class="dcReleaseOld"><summary>Предыдущие обновления · 0.1–0.6</summary><div><p><b>0.6</b> — новогодний режим и снег.</p><p><b>0.5</b> — уровни, пруд, задания, биржа и гусь-босс.</p><p><b>0.4</b> — адаптация интерфейса для компьютеров.</p><p><b>0.3</b> — категории улучшений и еда.</p><p><b>0.2</b> — золотое яйцо, достижения и перерождение.</p><p><b>0.1</b> — первая версия кликера.</p></div></details>
+    <button class="dcAction" id="dcReleaseClose">Понятно, играть!</button>
+   </div>`;
+  document.head.insertAdjacentHTML('beforeend',`<style>
+   #dcOverlay:has(.dcReleasePanel){align-items:center!important;padding:12px!important;background:#071326cc!important}
+   #dcReleasePanel{}
+   .dcReleasePanel{width:min(590px,100%)!important;max-height:88vh!important;overflow:auto!important;margin:0!important;padding:14px!important;text-align:left!important;border-radius:22px!important}
+   .dcReleaseHero{position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px;background:#18396d;color:#fff}
+   .dcReleaseHero svg{display:block;width:100%;height:auto;max-height:210px;object-fit:cover}
+   .dcReleaseHeroText{padding:10px 14px 14px;background:linear-gradient(90deg,#172e5c,#315d9a)}
+   .dcReleaseHeroText span{font-size:10px;letter-spacing:2px;color:#c5e5ff;font-weight:bold}
+   .dcReleaseHeroText h2{color:#fff;margin:3px 0;font-size:23px}
+   .dcReleaseHeroText p{color:#e4f2ff;margin:0;font-size:13px}
+   .dcReleaseLatest,.dcReleaseCard{padding:14px;margin:10px 0;border:2px solid #e3eaf5;border-radius:16px;background:#fbfdff}
+   .dcReleaseLatest{border-color:#f2c94c;background:linear-gradient(145deg,#fffdf1,#fff)}
+   .dcReleaseTop{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+   .dcReleaseVersion{font-size:11px;font-weight:900;letter-spacing:1px;color:#294c83;background:#e8f1ff;padding:5px 9px;border-radius:20px}
+   .dcReleaseLatest .dcReleaseVersion{background:#ffedab;color:#79520a}
+   .dcReleaseDate{font-size:11px;color:#718096}
+   .dcReleasePanel h3{font-size:18px;margin:10px 0 5px;color:#243b60}
+   .dcReleasePanel p{font-size:13px;line-height:1.5;color:#46566f;margin:6px 0}
+   .dcReleasePanel ul{padding-left:20px;margin:8px 0 0;color:#34445f}
+   .dcReleasePanel li{font-size:12px;line-height:1.5;margin:5px 0}
+   .dcReleaseFeatures{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:12px}
+   .dcReleaseFeatures>div{background:#fff;border:1px solid #f1dfaa;border-radius:11px;padding:8px}
+   .dcReleaseFeatures b,.dcReleaseFeatures small{display:block;font-size:11px}
+   .dcReleaseFeatures small{color:#69778d;line-height:1.3;margin-top:4px}
+   .dcReleaseOld{border:1px solid #e0e7f0;border-radius:13px;padding:11px;margin:10px 0}
+   .dcReleaseOld summary{font-weight:bold;font-size:13px;color:#344b70;cursor:pointer}
+   .dcReleaseOld>div{padding-top:7px}
+   .dcReleaseOld p{margin:4px 0}
+   @media(max-width:430px){.dcReleaseFeatures{grid-template-columns:1fr}.dcReleasePanel{padding:10px!important}.dcReleaseHeroText h2{font-size:20px}}
+  </style>`);
+  document.body.append(o);
+  o.querySelector('#dcReleaseClose').onclick=()=>o.remove();
+  localStorage.setItem('dcUpdate101Seen','1');
+  const dot=document.getElementById('dcMoreDot');if(dot)dot.style.display='none';
+ };
+})();
 
 </script></body></html>
