@@ -330,15 +330,37 @@ show(tab);
  window.dcNotify=(title,message,icon='🔔')=>{const el=document.createElement('div');el.className='dcToast';const i=document.createElement('span');i.textContent=icon;i.style.fontSize='25px';const d=document.createElement('div');const b=document.createElement('b');b.textContent=title;const sm=document.createElement('small');sm.textContent=message;d.append(b,sm);el.append(i,d);root.append(el);setTimeout(()=>{el.style.opacity='0';setTimeout(()=>el.remove(),250)},3800)};
  const overlay=html=>{document.getElementById('dcOverlay')?.remove();const o=document.createElement('div');o.id='dcOverlay';o.innerHTML='<div id="dcPanel">'+html+'</div>';document.body.append(o);return o};
  const tut=()=>{
-  const o=overlay('<div id="dcTutorialArt">🦆</div><h2>Как играть</h2><div class="dcStep active"><h3>1. Крякай и зарабатывай</h3><p>Нажимай на утку. Каждый клик приносит рубли, каждый 25-й клик — биткоин.</p></div><div class="dcStep"><h3>2. Покупай улучшения</h3><p>Улучшай клюв и нанимай утят-автокликеров, чтобы получать валюту автоматически.</p></div><div class="dcStep"><h3>3. Исследуй магазин</h3><p>Покупай одежду, обменивай валюту, используй еду для временного усиления.</p></div><div class="dcStep"><h3>4. Забирай награды</h3><p>Лови золотые яйца, выполняй задания и открывай ежедневные подарки. Красные точки показывают, где есть новое.</p></div><div class="dcStep"><h3>5. Соревнуйся</h3><p>В разделе «Ещё» есть таблица лидеров по рублям, биткоинам и перерождениям.</p></div><p id="dcTutCount">Шаг 1 из 5</p><button class="dcAction alt" id="dcTutSkip">Пропустить</button><button class="dcAction" id="dcTutNext">Далее</button>');
-  const steps=[...o.querySelectorAll('.dcStep')];let n=0;const paint=()=>{steps.forEach((x,i)=>x.classList.toggle('active',i===n));o.querySelector('#dcTutCount').textContent='Шаг '+(n+1)+' из 5';o.querySelector('#dcTutNext').textContent=n===4?'Начать игру':'Далее'};
-  const done=()=>{localStorage.setItem('dcTutorial101','1');o.remove();dcNotify('Удачной игры!','Основы управления изучены.','🦆')};
-  o.querySelector('#dcTutNext').onclick=()=>{if(n<4){n++;paint()}else done()};o.querySelector('#dcTutSkip').onclick=done;
+  const tasks=[
+   {title:'Шаг 1. Поздоровайся с уткой',text:'Нажми на большую утку один раз. Не нажимай «Далее» — игра сама проверит действие.',art:'🦆',done:()=>s.clicks>=1},
+   {title:'Шаг 2. Заработай первые рубли',text:'Продолжай нажимать на утку, пока на балансе не будет 25 ₽. Туториал сам заметит, когда цель достигнута.',art:'💰',done:()=>s.rub>=25},
+   {title:'Шаг 3. Купи улучшение',text:'Открой категорию «Улучшения» и купи «Крепкий клюв». Это увеличит доход с каждого клика.',art:'⬆️',done:()=>L('beak')>=1,action:()=>show('up')},
+   {title:'Шаг 4. Найди дополнительные функции',text:'Открой категорию «Ещё». Здесь находятся задания, биржа, подарки и дополнительные возможности.',art:'✨',done:()=>tab==='more',action:()=>show('more')},
+   {title:'Шаг 5. Открой достижения',text:'Перейди в «Достижения» и посмотри, какие цели уже выполнила твоя утка.',art:'🏆',done:()=>tab==='ach',action:()=>show('ach')}
+  ];
+  let n=0,finished=false;
+  const o=overlay('<div id="dcTutorialArt">🦆</div><h2>Обучение-практика</h2><h3 id="dcTutTitle"></h3><p id="dcTutText"></p><p id="dcTutCount"></p><div id="dcTutStatus">Выполни действие в игре — шаг засчитается автоматически.</div><button class="dcAction alt" id="dcTutSkipStep">Пропустить шаг</button><button class="dcAction alt" id="dcTutExit">Выйти из обучения</button>');
+  const paint=()=>{
+   const t=tasks[n];o.querySelector('#dcTutorialArt').textContent=t.art;o.querySelector('#dcTutTitle').textContent=t.title;o.querySelector('#dcTutText').textContent=t.text;o.querySelector('#dcTutCount').textContent='Задание '+(n+1)+' из '+tasks.length;o.querySelector('#dcTutStatus').textContent=t.done()?'Готово! Отлично.':'Жду выполнения действия…';
+   if(t.action)t.action();
+  };
+  const finish=()=>{if(finished)return;finished=true;localStorage.setItem('dcTutorial101','1');o.remove();dcNotify('Обучение завершено','Теперь ты знаешь основные действия.','🦆')};
+  const advance=()=>{if(finished)return;if(tasks[n].done()){n++;if(n>=tasks.length)finish();else paint()}};
+  o.querySelector('#dcTutSkipStep').onclick=()=>{n++;if(n>=tasks.length)finish();else paint()};
+  o.querySelector('#dcTutExit').onclick=()=>{finished=true;o.remove()};
+  const watch=()=>{advance();if(!finished&&o.isConnected&&tasks[n].done())o.querySelector('#dcTutStatus').textContent='Готово! Отлично.'};
+  const onClick=e=>{if(o.contains(e.target))return;setTimeout(watch,80)};
+  document.addEventListener('click',onClick,true);
+  const cleanup=new MutationObserver(()=>{if(!o.isConnected){document.removeEventListener('click',onClick,true);cleanup.disconnect()}});
+  cleanup.observe(document.body,{childList:true,subtree:true});
+  paint();
  };
  const nav=document.querySelector('nav'),more=nav?.querySelector('[data-t="more"]');
  const badge=(btn,id)=>{if(btn&&!document.getElementById(id)){const x=document.createElement('i');x.className='dcDot';x.id=id;btn.append(x)}};
  badge(more,'dcMoreDot');badge(nav?.querySelector('[data-t="ach"]'),'dcAchDot');
- const upd=()=>{const x=document.getElementById('dcMoreDot');if(x)x.style.display=localStorage.getItem('dcUpdate101Seen')?'none':'';const a=document.getElementById('dcAchDot');if(a)a.style.display=(s.clicks>0||s.rub>=10000||s.btc>=10)?'':'none'};
+ const achievementDefs=[['Первый кряк',()=>s.clicks>=1],['100 кликов',()=>s.clicks>=100],['1000 кликов',()=>s.clicks>=1000],['Богатая утка: 10 000 ₽',()=>s.rub>=10000],['Криптоутка: 10 ₿',()=>s.btc>=10],['Перерождённая',()=>(s.eggs||0)>0]];
+ s.achNotified=s.achNotified||{};s.achSeen=s.achSeen||{};
+ const checkAchievements=()=>{let fresh=false;for(const [name,test] of achievementDefs){if(test()&&!s.achNotified[name]){s.achNotified[name]=1;fresh=true;dcNotify('Новое достижение!',name,'🏆')}}if(fresh){try{localStorage.setItem('duckClicker',JSON.stringify(s))}catch{}}};
+ const upd=()=>{const x=document.getElementById('dcMoreDot');if(x)x.style.display=localStorage.getItem('dcUpdate101Seen')?'none':'';const a=document.getElementById('dcAchDot');if(a)a.style.display=achievementDefs.some(([name,test])=>test()&&!s.achSeen[name])?'':'none'};
  const morePanel=document.getElementById('more');
  if(morePanel){
   const tb=document.createElement('button');tb.className='b';tb.textContent='📘 Обучение';tb.onclick=tut;morePanel.prepend(tb);
@@ -359,10 +381,13 @@ show(tab);
   o.querySelector('#dcOpenGift').onclick=()=>{const b=o.querySelector('#dcOpenGift');b.disabled=true;o.querySelector('#dcGift').classList.add('dcOpen');o.querySelector('#dcGift').textContent='🎉';s.gift=today;s.rub+=rub;s.btc+=btc;if(cane)s.cane=(s.cane||0)+cane;const rewards=['+'+rub.toLocaleString('ru')+' ₽'];if(btc)rewards.push('+1 ₿');if(cane)rewards.push('+10 🍭');o.querySelector('#dcPrize').innerHTML='<div style="font-size:24px">✨ 🎊 ✨</div><div class="dcReward">'+rewards.join(' · ')+'</div><p>Награда добавлена на баланс!</p>';b.style.display='none';o.querySelector('#dcGiftClose').style.display='inline-block';draw();dcNotify('Подарок открыт!',rewards.join(' · '),'🎁')};
   o.querySelector('#dcGiftClose').onclick=()=>o.remove();
  };
- const oldShow=show;show=function(t){oldShow(t);if(t==='more'){localStorage.setItem('dcUpdate101Seen','1');upd()}};
- const oldDraw=draw;draw=function(){oldDraw();upd()};
+ const oldShow=show;show=function(t){oldShow(t);if(t==='more'){localStorage.setItem('dcUpdate101Seen','1');upd()}if(t==='ach'){for(const [name,test] of achievementDefs)if(test())s.achSeen[name]=1;upd()}};
+ const oldDraw=draw;draw=function(){oldDraw();checkAchievements();upd()};
  upd();dcNotify('Обновление 1.01','Обучение, рейтинги и новые уведомления.','✨');
- if(!localStorage.getItem('dcTutorial101'))setTimeout(tut,650);
+ const authGate=document.getElementById('authGate');
+ const launchTutorial=()=>{if(authGate?.hidden&&!localStorage.getItem('dcTutorial101')&&!document.getElementById('dcOverlay'))tut()};
+ if(authGate){const authWatch=new MutationObserver(launchTutorial);authWatch.observe(authGate,{attributes:true,attributeFilter:['hidden']});}
+ launchTutorial();
 })();
 
 
