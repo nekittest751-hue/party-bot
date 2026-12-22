@@ -382,8 +382,27 @@ show(tab);
  if(gift)gift.onclick=()=>{
   const today=new Date().toDateString();if(s.gift===today){dcNotify('Подарок уже забран','Новый появится завтра.','🎁');return}
   const rub=500+Math.floor(Math.random()*2000),btc=Math.random()<.28?1:0,cane=(typeof winter==='function'&&winter())?10:0;
-  const o=overlay('<h2>Ежедневный подарок</h2><p>Внутри спрятана награда для твоей утки!</p><div id="dcGift">🎁</div><div id="dcPrize" style="min-height:44px"></div><button class="dcAction" id="dcOpenGift">Открыть подарок</button><button class="dcAction alt" id="dcGiftClose" style="display:none">Забрать награду</button>');
-  o.querySelector('#dcOpenGift').onclick=()=>{const b=o.querySelector('#dcOpenGift');b.disabled=true;o.querySelector('#dcGift').classList.add('dcOpen');o.querySelector('#dcGift').textContent='🎉';s.gift=today;s.rub+=rub;s.btc+=btc;if(cane)s.cane=(s.cane||0)+cane;const rewards=['+'+rub.toLocaleString('ru')+' ₽'];if(btc)rewards.push('+1 ₿');if(cane)rewards.push('+10 🍭');o.querySelector('#dcPrize').innerHTML='<div style="font-size:24px">✨ 🎊 ✨</div><div class="dcReward">'+rewards.join(' · ')+'</div><p>Награда добавлена на баланс!</p>';b.style.display='none';o.querySelector('#dcGiftClose').style.display='inline-block';draw();dcNotify('Подарок открыт!',rewards.join(' · '),'🎁')};
+  if(!document.getElementById('dcGiftStyles'))document.head.insertAdjacentHTML('beforeend',`<style id="dcGiftStyles">
+  .dcGiftStage{height:170px;display:grid;place-items:center;perspective:700px;position:relative}
+  .dcGiftBox{position:relative;width:112px;height:88px;margin-top:35px;filter:drop-shadow(0 10px 8px #17243b35);transform-origin:center bottom}
+  .dcGiftBase{position:absolute;inset:18px 0 0;background:linear-gradient(135deg,#ff647d,#d92350);border:4px solid #a9163b;border-radius:9px 9px 13px 13px;overflow:hidden}
+  .dcGiftBase:before{content:'';position:absolute;left:39px;top:0;width:24px;height:100%;background:linear-gradient(90deg,#ffe98a,#ffc83d,#ffe98a)}
+  .dcGiftLid{position:absolute;z-index:2;left:-8px;top:5px;width:128px;height:28px;border:4px solid #a9163b;border-radius:8px;background:linear-gradient(180deg,#ff91a1,#f04468);transform-origin:12% 90%;transition:transform .75s cubic-bezier(.2,.8,.2,1)}
+  .dcGiftLid:before{content:'';position:absolute;left:48px;top:-4px;width:24px;height:28px;background:linear-gradient(90deg,#ffe98a,#ffc83d,#ffe98a)}
+  .dcGiftBow{position:absolute;z-index:3;top:-19px;left:40px;width:32px;height:23px;border:6px solid #ffd34e;border-radius:50% 50% 10% 50%;transform:rotate(25deg)}
+  .dcGiftBow:after{content:'';position:absolute;width:27px;height:20px;left:1px;top:-5px;border:6px solid #ffd34e;border-radius:50% 50% 50% 10%;transform:rotate(75deg)}
+  .dcGiftBox:after{content:'✦';position:absolute;z-index:4;color:#fff4b0;font-size:26px;left:43px;top:35px;opacity:.8}
+  .dcGiftBox.dcOpen{animation:dcGiftBounce .65s ease}
+  .dcGiftBox.dcOpen .dcGiftLid{transform:translate(-28px,-68px) rotate(-35deg)}
+  .dcGiftBox.dcOpen .dcGiftBow{opacity:0;transition:opacity .2s}
+  @keyframes dcGiftBounce{0%{transform:scale(.85)}35%{transform:scale(1.13) rotate(-4deg)}65%{transform:scale(.96) rotate(3deg)}100%{transform:scale(1)}}
+  .dcGiftSpark{position:absolute;font-size:22px;opacity:0;color:#e6a600}
+  .dcGiftBox.dcOpen~.dcGiftSpark{animation:dcGiftSpark .8s ease-out forwards}
+  @keyframes dcGiftSpark{0%{opacity:0;transform:translateY(25px) scale(.5)}35%{opacity:1}100%{opacity:0;transform:translateY(-65px) scale(1.4)}}
+  #dcPrize{min-height:58px}.dcReward{font-size:26px;font-weight:800;color:#a45a00;animation:dcReward .55s .15s both}
+  </style>`);
+  const o=overlay('<h2>🎁 Ежедневный подарок</h2><p>Нажми на коробку, чтобы открыть сюрприз для своей утки!</p><div class="dcGiftStage"><div id="dcGift" class="dcGiftBox"><div class="dcGiftBase"></div><div class="dcGiftLid"></div><div class="dcGiftBow"></div></div><span class="dcGiftSpark" style="left:25%">✦</span><span class="dcGiftSpark" style="right:25%">✧</span></div><div id="dcPrize"></div><button class="dcAction" id="dcOpenGift">Открыть подарок</button><button class="dcAction alt" id="dcGiftClose" style="display:none">Забрать награду</button>');
+  o.querySelector('#dcOpenGift').onclick=()=>{const b=o.querySelector('#dcOpenGift');b.disabled=true;o.querySelector('#dcGift').classList.add('dcOpen');s.gift=today;s.rub+=rub;s.btc+=btc;if(cane)s.cane=(s.cane||0)+cane;const rewards=['+'+rub.toLocaleString('ru')+' ₽'];if(btc)rewards.push('+1 ₿');if(cane)rewards.push('+10 🍭');o.querySelector('#dcPrize').innerHTML='<div style="font-size:24px">✨ 🎊 ✨</div><div class="dcReward">'+rewards.join(' · ')+'</div><p>Награда добавлена на баланс!</p>';b.style.display='none';o.querySelector('#dcGiftClose').style.display='inline-block';draw();dcNotify('Подарок открыт!',rewards.join(' · '),'🎁')};
   o.querySelector('#dcGiftClose').onclick=()=>o.remove();
  };
  const oldShow=show;show=function(t){oldShow(t);if(t==='more'){localStorage.setItem('dcUpdate101Seen','1');upd()}if(t==='ach'){for(const [name,test] of achievementDefs)if(test())s.achSeen[name]=1;upd()}};
