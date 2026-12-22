@@ -50,6 +50,7 @@ with connect() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS users (id BIGSERIAL PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at BIGINT NOT NULL)""")
         db.execute("""CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at BIGINT NOT NULL)""")
         db.execute("""CREATE TABLE IF NOT EXISTS saves (user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, payload TEXT NOT NULL, updated_at BIGINT NOT NULL)""")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower_idx ON users (lower(username))")
 
 # One-time best-effort migration from the old ephemeral SQLite file to PostgreSQL.
 def migrate_legacy_sqlite():
@@ -130,8 +131,10 @@ def register(data: Credentials, response: Response):
         with connect() as db:
             cur = db.execute("INSERT INTO users(username,password_hash,created_at) VALUES(?,?,?) RETURNING id", (data.username, password_hash(data.password), int(time.time())))
             user_id = cur.fetchone()["id"]
-    except sqlite3.IntegrityError:
-        raise HTTPException(409, "Такой логин уже занят")
+    except Exception as exc:
+        if isinstance(exc, sqlite3.IntegrityError) or exc.__class__.__name__ == "UniqueViolation":
+            raise HTTPException(409, "Такой логин уже занят")
+        raise
     set_session(response, user_id)
     return {"ok": True, "username": data.username}
 
