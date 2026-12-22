@@ -333,15 +333,14 @@ show(tab);
   const tasks=[
    {title:'Шаг 1. Поздоровайся с уткой',text:'Нажми на большую утку один раз. Не нажимай «Далее» — игра сама проверит действие.',art:'🦆',done:()=>s.clicks>=1},
    {title:'Шаг 2. Заработай первые рубли',text:'Продолжай нажимать на утку, пока на балансе не будет 25 ₽. Туториал сам заметит, когда цель достигнута.',art:'💰',done:()=>s.rub>=25},
-   {title:'Шаг 3. Купи улучшение',text:'Открой категорию «Улучшения» и купи «Крепкий клюв». Это увеличит доход с каждого клика.',art:'⬆️',done:()=>L('beak')>=1,action:()=>show('up')},
-   {title:'Шаг 4. Найди дополнительные функции',text:'Открой категорию «Ещё». Здесь находятся задания, биржа, подарки и дополнительные возможности.',art:'✨',done:()=>tab==='more',action:()=>show('more')},
-   {title:'Шаг 5. Открой достижения',text:'Перейди в «Достижения» и посмотри, какие цели уже выполнила твоя утка.',art:'🏆',done:()=>tab==='ach',action:()=>show('ach')}
+   {title:'Шаг 3. Купи улучшение',text:'Открой категорию «Улучшения» и купи «Крепкий клюв». Это увеличит доход с каждого клика.',art:'⬆️',done:()=>L('beak')>=1},
+   {title:'Шаг 4. Найди дополнительные функции',text:'Открой категорию «Ещё». Здесь находятся задания, биржа, подарки и дополнительные возможности.',art:'✨',done:()=>tab==='more'},
+   {title:'Шаг 5. Открой достижения',text:'Перейди в «Достижения» и посмотри, какие цели уже выполнила твоя утка.',art:'🏆',done:()=>tab==='ach'}
   ];
   let n=0,finished=false;
   const o=overlay('<div id="dcTutorialArt">🦆</div><h2>Обучение-практика</h2><h3 id="dcTutTitle"></h3><p id="dcTutText"></p><p id="dcTutCount"></p><div id="dcTutStatus">Выполни действие в игре — шаг засчитается автоматически.</div><button class="dcAction alt" id="dcTutSkipStep">Пропустить шаг</button><button class="dcAction alt" id="dcTutExit">Выйти из обучения</button>');
   const paint=()=>{
    const t=tasks[n];o.querySelector('#dcTutorialArt').textContent=t.art;o.querySelector('#dcTutTitle').textContent=t.title;o.querySelector('#dcTutText').textContent=t.text;o.querySelector('#dcTutCount').textContent='Задание '+(n+1)+' из '+tasks.length;o.querySelector('#dcTutStatus').textContent=t.done()?'Готово! Отлично.':'Жду выполнения действия…';
-   if(t.action)t.action();
   };
   const finish=()=>{if(finished)return;finished=true;localStorage.setItem('dcTutorial101','1');o.remove();dcNotify('Обучение завершено','Теперь ты знаешь основные действия.','🦆')};
   const advance=()=>{if(finished)return;if(tasks[n].done()){n++;if(n>=tasks.length)finish();else paint()}};
