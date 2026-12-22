@@ -251,7 +251,7 @@ show(tab);
 
 // релиз 1.00
 s.cane=s.cane||0;
-const winter=()=>Date.now()<new Date(2027,0,15);
+const winter=()=>Date.now()<new Date(2027,1,3);
 items.forEach(i=>{if(i[1]!='food'){i[5]*=2;if(i[6])i[6]+=.1}else{i[7]=i[0]=='cake'?5:2;i[8]=i[0]=='cake'?20:30}});
 items.push(['chips','food','🍟 Чипсы со вкусом гуся','Доход ×3 на 30 секунд','rub',900,0,3,30],
 ['cocoa','food','☕ Какао','Доход ×2 на 90 секунд','rub',1500,0,2,90],
@@ -391,7 +391,22 @@ show(tab);
 })();
 
 
-/* 1.01 release notes */
-(()=>{const log=document.getElementById('log');if(!log)return;log.onclick=()=>{const o=document.createElement('div');o.id='dcOverlay';o.innerHTML='<div id="dcPanel"><h2>🦆 Обновление 1.01</h2><p><b>Новое в игре</b></p><p>📘 Интерактивный туториал при первом запуске и кнопка повторного обучения.</p><p>🔴 Красные индикаторы новых событий и достижений.</p><p>🔔 Красивые уведомления в правом верхнем углу.</p><p>🏆 Таблица лидеров по рублям, биткоинам и перерождениям.</p><p>🎁 Подарок теперь открывается с анимацией и показывает выпавшую награду.</p><hr><p><b>1.00</b> — новогодний режим, снежная погода, трости, новые предметы и события.</p><button class="dcAction" id="dcLogClose">Понятно</button></div>';document.body.append(o);o.querySelector('#dcLogClose').onclick=()=>o.remove();localStorage.setItem('dcUpdate101Seen','1');const dot=document.getElementById('dcMoreDot');if(dot)dot.style.display='none'}})();
+/* Таблица истории обновлений */
+(()=>{const log=document.getElementById('log');if(!log)return;log.onclick=()=>{
+ const o=document.createElement('div');o.id='dcOverlay';
+ o.innerHTML='<div id="dcPanel" class="dcUpdatePanel"><h2>📜 История обновлений</h2><p>Все изменения Утиного кликера</p><div class="dcUpdateScroll"><table class="dcUpdates"><thead><tr><th>Версия</th><th>Дата</th><th>Изменения</th></tr></thead><tbody>'+
+ '<tr><td><b>1.02</b></td><td>22.12.2026</td><td>Новогодний режим, сезонные трости и зимние предметы доступны до 2 февраля 2027 года.</td></tr>'+
+ '<tr><td><b>1.01</b></td><td>22.12.2026</td><td>Практический туториал, уведомления о достижениях, красные индикаторы, таблица лидеров и анимированный подарок.</td></tr>'+
+ '<tr><td><b>1.00</b></td><td>Декабрь 2026</td><td>Новогодний режим, снег, сезонная валюта, события, новые предметы и ежедневный подарок.</td></tr>'+
+ '<tr><td><b>0.6</b></td><td>Ранее</td><td>Новогодний режим и снежная погода.</td></tr>'+
+ '<tr><td><b>0.5</b></td><td>Ранее</td><td>Уровни, пруд, задания, биржа и гусь-босс.</td></tr>'+
+ '<tr><td><b>0.4</b></td><td>Ранее</td><td>Адаптация интерфейса для компьютеров.</td></tr>'+
+ '<tr><td><b>0.3</b></td><td>Ранее</td><td>Категории улучшений и еда.</td></tr>'+
+ '<tr><td><b>0.2</b></td><td>Ранее</td><td>Золотое яйцо, достижения и перерождение.</td></tr>'+
+ '<tr><td><b>0.1</b></td><td>Ранее</td><td>Первая версия кликера.</td></tr>'+
+ '</tbody></table></div><button class="dcAction" id="dcLogClose">Закрыть</button></div>';
+ document.head.insertAdjacentHTML('beforeend','<style>.dcUpdatePanel{max-width:720px!important;width:100%;text-align:left}.dcUpdatePanel h2,.dcUpdatePanel>p{text-align:center}.dcUpdateScroll{max-height:58vh;overflow:auto;border:1px solid #d5dbea;border-radius:12px}.dcUpdates{width:100%;border-collapse:collapse;font-size:13px;background:#fff;color:#23304a}.dcUpdates th,.dcUpdates td{padding:10px 8px;border-bottom:1px solid #dce3ef;text-align:left;vertical-align:top}.dcUpdates th{position:sticky;top:0;background:#eaf2ff;z-index:1}.dcUpdates td:first-child{white-space:nowrap}.dcUpdates tr:nth-child(even){background:#f6f9ff}@media(max-width:420px){.dcUpdates{font-size:11px}.dcUpdates th,.dcUpdates td{padding:7px 5px}}</style>');
+ document.body.append(o);o.querySelector('#dcLogClose').onclick=()=>o.remove();localStorage.setItem('dcUpdate101Seen','1');const dot=document.getElementById('dcMoreDot');if(dot)dot.style.display='none';
+}})();
 
 </script></body></html>
