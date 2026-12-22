@@ -325,34 +325,37 @@ show(tab);
 (()=> {
  const st=document.createElement('style');
  st.textContent="#dcToasts{position:fixed;z-index:1500;right:14px;top:14px;width:min(340px,calc(100vw - 28px));display:flex;flex-direction:column;gap:9px;pointer-events:none}.dcToast{display:flex;gap:10px;align-items:center;padding:12px;background:#fff;color:#23304a;border:2px solid #23304a;border-radius:15px;box-shadow:0 5px 0 #23304a;text-align:left;font:14px 'Balsamiq Sans',cursive;animation:dcIn .25s}.dcToast b,.dcToast small{display:block}.dcToast small{color:#64748b;margin-top:3px}@keyframes dcIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}.dcDot{display:inline-block;width:9px;height:9px;background:#f04438;border-radius:50%;margin-left:5px;vertical-align:middle;box-shadow:0 0 0 2px white;animation:dcPulse 1s infinite}@keyframes dcPulse{50%{transform:scale(1.3)}}#dcOverlay{position:fixed;inset:0;z-index:1400;background:#071326bb;backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;animation:dcFade .2s}#dcPanel{width:min(440px,100%);max-height:88vh;overflow:auto;background:white;color:#23304a;border:3px solid #23304a;border-radius:24px;padding:20px;box-shadow:0 9px 0 #23304a;text-align:center;font-family:'Balsamiq Sans',cursive}#dcPanel h2{margin:4px 0 10px}#dcPanel p{line-height:1.5}.dcAction{border:2px solid #23304a;border-radius:13px;background:#ffd23f;color:#23304a;padding:11px 15px;font:700 15px 'Balsamiq Sans',cursive;cursor:pointer;margin:5px}.dcAction.alt{background:#e8f5ff}.dcStep{display:none}.dcStep.active{display:block}#dcTutorialArt{font-size:55px;margin:10px}#dcGift{font-size:92px;margin:16px auto;line-height:1.2;filter:drop-shadow(0 7px 0 #0002)}#dcGift.dcOpen{animation:dcGiftOpen .8s forwards}@keyframes dcGiftOpen{0%{transform:scale(.7) rotate(-8deg)}35%{transform:scale(1.2) rotate(8deg)}70%{transform:scale(.9)}100%{transform:scale(1.08);filter:drop-shadow(0 0 22px #ffd23f)}}.dcReward{font-size:26px;font-weight:bold;color:#a45a00;animation:dcReward .5s .2s both}@keyframes dcReward{from{opacity:0;transform:translateY(20px) scale(.7)}to{opacity:1;transform:none}}.dcRank{width:100%;border-collapse:collapse;text-align:left;margin:10px 0;font-size:14px}.dcRank th,.dcRank td{padding:9px 7px;border-bottom:1px solid #dbe3ee}.dcRank th{background:#edf6ff}@keyframes dcFade{from{opacity:0}to{opacity:1}}";
- st.textContent+='#dcOverlay{pointer-events:none;align-items:flex-start;padding:6px;background:#07132655}#dcPanel{pointer-events:auto;margin-top:4px;max-height:30vh;overflow:auto;padding:10px}#dcTutorialArt{font-size:30px;margin:2px}#dcPanel h2{font-size:18px;margin:2px}#dcPanel h3{font-size:15px;margin:4px}#dcPanel p{font-size:12px;line-height:1.25;margin:4px}#dcPanel .dcAction{font-size:12px;padding:6px 9px;margin:2px}';
+ st.textContent+='#dcOverlay{position:fixed;inset:auto 12px 12px;z-index:1400;display:block;padding:0;background:transparent;backdrop-filter:none;pointer-events:none;animation:none}#dcPanel{pointer-events:auto;width:min(390px,calc(100vw - 24px));max-height:34vh;overflow:auto;margin:0 auto;padding:12px 14px;border:2px solid #26354d;border-radius:17px;box-shadow:0 5px 0 #26354d;text-align:left}#dcPanel #dcTutorialArt{float:left;font-size:30px;margin:0 10px 4px 0}#dcPanel h2{font-size:16px;margin:0 0 5px}#dcPanel h3{font-size:14px;margin:4px 0}#dcPanel p{font-size:12px;line-height:1.3;margin:4px 0}#dcTutStatus{font-size:12px;font-weight:bold;margin:6px 0;color:#23613b}#dcPanel .dcAction{font-size:12px;padding:7px 10px;margin:3px 4px 0 0}#dcTutPointer{position:fixed;z-index:1399;pointer-events:none;background:#ffd23f;color:#172033;border:2px solid #172033;border-radius:999px;padding:5px 9px;font:700 12px sans-serif;box-shadow:0 3px 0 #172033;transform:translate(-50%,-115%);white-space:nowrap} .dcTutTarget{outline:4px solid #ffd23f!important;outline-offset:4px!important;filter:drop-shadow(0 0 5px #ffd23f)!important;position:relative;z-index:1398!important;scroll-margin:90px}';
  document.head.append(st);
  const root=document.createElement('div');root.id='dcToasts';document.body.append(root);
  window.dcNotify=(title,message,icon='🔔')=>{const el=document.createElement('div');el.className='dcToast';const i=document.createElement('span');i.textContent=icon;i.style.fontSize='25px';const d=document.createElement('div');const b=document.createElement('b');b.textContent=title;const sm=document.createElement('small');sm.textContent=message;d.append(b,sm);el.append(i,d);root.append(el);setTimeout(()=>{el.style.opacity='0';setTimeout(()=>el.remove(),250)},3800)};
  const overlay=html=>{document.getElementById('dcOverlay')?.remove();const o=document.createElement('div');o.id='dcOverlay';o.innerHTML='<div id="dcPanel">'+html+'</div>';document.body.append(o);return o};
  const tut=()=>{
   const tasks=[
-   {title:'Шаг 1. Поздоровайся с уткой',text:'Нажми на большую утку один раз. Не нажимай «Далее» — игра сама проверит действие.',art:'🦆',done:()=>s.clicks>=1},
-   {title:'Шаг 2. Заработай первые рубли',text:'Продолжай нажимать на утку, пока на балансе не будет 25 ₽. Туториал сам заметит, когда цель достигнута.',art:'💰',done:()=>s.rub>=25},
-   {title:'Шаг 3. Купи улучшение',text:'Открой категорию «Улучшения» и купи «Крепкий клюв». Это увеличит доход с каждого клика.',art:'⬆️',done:()=>L('beak')>=1},
-   {title:'Шаг 4. Найди дополнительные функции',text:'Открой категорию «Ещё». Здесь находятся задания, биржа, подарки и дополнительные возможности.',art:'✨',done:()=>tab==='more'},
-   {title:'Шаг 5. Открой достижения',text:'Перейди в «Достижения» и посмотри, какие цели уже выполнила твоя утка.',art:'🏆',done:()=>tab==='ach'}
+   {title:'Нажми на утку',text:'Начни с главного: нажми на большую утку. Подсветка покажет нужное место.',art:'🦆',target:'#duck',done:()=>s.clicks>=1},
+   {title:'Заработай 25 ₽',text:'Нажимай на утку, пока баланс не достигнет 25 ₽.',art:'💰',target:'#duck',done:()=>s.rub>=25},
+   {title:'Открой магазин',text:'Перейди в магазин, затем купи улучшение «Крепкий клюв».',art:'🛒',target:'nav [data-t="shop"]',done:()=>L('beak')>=1},
+   {title:'Найди раздел «Ещё»',text:'Здесь собраны дополнительные функции и активности.',art:'✨',target:'nav [data-t="more"]',done:()=>tab==='more'},
+   {title:'Посмотри достижения',text:'Открой достижения — здесь отображаются игровые цели.',art:'🏆',target:'nav [data-t="ach"]',done:()=>tab==='ach'}
   ];
-  let n=0,finished=false;
-  const o=overlay('<div id="dcTutorialArt">🦆</div><h2>Обучение-практика</h2><h3 id="dcTutTitle"></h3><p id="dcTutText"></p><p id="dcTutCount"></p><div id="dcTutStatus">Выполни действие в игре — шаг засчитается автоматически.</div><button class="dcAction alt" id="dcTutSkipStep">Пропустить шаг</button><button class="dcAction alt" id="dcTutExit">Выйти из обучения</button>');
+  let n=0,finished=false,current=null;
+  const o=overlay('<div id="dcTutorialArt">🦆</div><h2>Быстрое обучение</h2><h3 id="dcTutTitle"></h3><p id="dcTutText"></p><p id="dcTutCount"></p><div id="dcTutStatus">Выполни действие в игре — шаг засчитается.</div><button class="dcAction alt" id="dcTutSkipStep">Пропустить</button><button class="dcAction alt" id="dcTutExit">Закрыть</button>');
+  o.style.background='transparent';
+  const pointer=document.createElement('div');pointer.id='dcTutPointer';pointer.textContent='⬇ СЮДА';document.body.append(pointer);
+  const clearTarget=()=>{document.querySelectorAll('.dcTutTarget').forEach(x=>x.classList.remove('dcTutTarget'));current=null;pointer.style.display='none'};
+  const position=()=>{if(!current||!current.isConnected)return;const r=current.getBoundingClientRect();pointer.style.display='block';pointer.style.left=Math.max(65,Math.min(innerWidth-65,r.left+r.width/2))+'px';pointer.style.top=Math.max(45,r.top)+'px'};
   const paint=()=>{
-   const t=tasks[n];o.querySelector('#dcTutorialArt').textContent=t.art;o.querySelector('#dcTutTitle').textContent=t.title;o.querySelector('#dcTutText').textContent=t.text;o.querySelector('#dcTutCount').textContent='Задание '+(n+1)+' из '+tasks.length;o.querySelector('#dcTutStatus').textContent=t.done()?'Готово! Отлично.':'Жду выполнения действия…';
+   clearTarget();const t=tasks[n];o.querySelector('#dcTutorialArt').textContent=t.art;o.querySelector('#dcTutTitle').textContent=t.title;o.querySelector('#dcTutText').textContent=t.text;o.querySelector('#dcTutCount').textContent='Шаг '+(n+1)+' из '+tasks.length;
+   current=document.querySelector(t.target);if(current){current.classList.add('dcTutTarget');current.scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'});setTimeout(position,220)}else{pointer.style.display='none'}
+   o.querySelector('#dcTutStatus').textContent=t.done()?'✓ Уже выполнено':'Жду твоего действия…';
   };
-  const finish=()=>{if(finished)return;finished=true;localStorage.setItem('dcTutorial101','1');o.remove();dcNotify('Обучение завершено','Теперь ты знаешь основные действия.','🦆')};
+  const cleanup=()=>{clearTarget();pointer.remove();o.remove();document.removeEventListener('click',onClick,true);window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true)};
+  const finish=()=>{if(finished)return;finished=true;localStorage.setItem('dcTutorial101','1');cleanup();dcNotify('Обучение завершено','Теперь ты знаешь основные разделы игры.','🦆')};
   const advance=()=>{if(finished)return;if(tasks[n].done()){n++;if(n>=tasks.length)finish();else paint()}};
   o.querySelector('#dcTutSkipStep').onclick=()=>{n++;if(n>=tasks.length)finish();else paint()};
-  o.querySelector('#dcTutExit').onclick=()=>{finished=true;o.remove()};
-  const watch=()=>{advance();if(!finished&&o.isConnected&&tasks[n].done())o.querySelector('#dcTutStatus').textContent='Готово! Отлично.'};
-  const onClick=e=>{if(o.contains(e.target))return;setTimeout(watch,80)};
-  document.addEventListener('click',onClick,true);
-  const cleanup=new MutationObserver(()=>{if(!o.isConnected){document.removeEventListener('click',onClick,true);cleanup.disconnect()}});
-  cleanup.observe(document.body,{childList:true,subtree:true});
-  paint();
+  o.querySelector('#dcTutExit').onclick=()=>{finished=true;cleanup()};
+  const onClick=e=>{if(o.contains(e.target))return;setTimeout(()=>{advance();if(!finished&&o.isConnected){o.querySelector('#dcTutStatus').textContent=tasks[n].done()?'✓ Уже выполнено':'Жду твоего действия…';position()}},100)};
+  document.addEventListener('click',onClick,true);window.addEventListener('resize',position);window.addEventListener('scroll',position,true);paint();
  };
  const nav=document.querySelector('nav'),more=nav?.querySelector('[data-t="more"]');
  const badge=(btn,id)=>{if(btn&&!document.getElementById(id)){const x=document.createElement('i');x.className='dcDot';x.id=id;btn.append(x)}};
