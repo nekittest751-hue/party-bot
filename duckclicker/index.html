@@ -58,7 +58,7 @@ nav{flex-basis:180px}nav button{font-size:16px;padding:14px}
 <div id="authGate"><div id="authCard"><h1>🦆 Утиный кликер</h1><p>Войди, чтобы сохранить прогресс в аккаунте</p><form id="authForm"><input id="authLogin" autocomplete="username" minlength="3" maxlength="24" placeholder="Логин" required pattern="[A-Za-zА-Яа-яЁё0-9_-]+"><input id="authPassword" type="password" autocomplete="current-password" minlength="8" maxlength="128" placeholder="Пароль (от 8 символов)" required><button id="loginBtn" type="submit">Войти</button><button id="registerBtn" type="button" class="secondary">Зарегистрироваться</button></form>
 <div id="authDivider">ИЛИ</div><button id="localBtn" class="secondary">🦆 Играть локально</button><div id="authError" role="status"></div></div></div>
 <div id="accountBar"></div>
-<div id="winterBanner" role="status"><span class="winterBannerMark">❄</span><div><b>ЗИМНИЙ СЕЗОН ПРОДЛЁН!</b><small>Праздничные трости и зимние награды доступны до 2 февраля 2027</small></div><span class="winterBannerDuck" aria-hidden="true">🦆</span></div>
+<div id="winterBanner" role="status"><span class="winterBannerMark">❄</span><div><b>ЗИМНИЙ СЕЗОН ПРОДЛЁН!</b><small>Праздничные трости и зимние награды доступны до 2 февраля 2027</small></div><span class="winterBannerDuck" aria-hidden="true">🦆</span><button id="winterBannerClose" type="button" aria-label="Скрыть баннер">×</button></div>
 <div id="winterSnow" aria-hidden="true"></div>
 <main>
 <div class="box wallet"><span id="rub"></span><span id="btc"></span></div>
@@ -278,9 +278,15 @@ body.tree #pond::after{content:'🎄'}
 #modal>div{max-width:420px;width:100%;max-height:85%;overflow:auto;padding:12px;text-align:left;animation:pop .35s}
 .art{background:linear-gradient(#0b1b4d,#4d86d9);border-radius:12px;text-align:center;font-size:52px;padding:14px;color:#fff}.art b{display:block;font-size:22px}
 </style>`);
-const NEW=`<h3>Релиз 1.00</h3><ul><li>Новая еда, включая чипсы со вкусом гуся</li><li>Список всех обновлений в «Ещё»</li><li>Новые анимации</li><li>Трости до 14 января: +1 за каждый 10-й клик</li><li>Метель: ×1.25 ₽ и ₿, но утке страшно</li><li>Дождь: биржа растёт, но может затопить</li><li>Кофеин: ×5 ₽ и ₿ за клик</li><li>Цены стали выше</li><li>Подарок дня</li></ul>`;
+const NEW=`<h3>Релиз 1.01 — игровые улучшения</h3><ul><li>Интерактивный туториал из 5 шагов с автоматической проверкой действий.</li><li>Красные индикаторы новых событий и непросмотренных достижений.</li><li>Уведомления в правом верхнем углу.</li><li>Таблица лидеров: рубли, BTC и перерождения.</li><li>Анимированное открытие ежедневного подарка.</li><li>Исправлена изоляция локального прогресса новых аккаунтов.</li><li>Зимний сезон продлён до 2 февраля 2027 года.</li></ul>`;
 const OLD=`<h3>Раньше</h3><ul><li>0.6: новогодний режим и снег</li><li>0.5: уровни, пруд, задания, биржа, гусь-босс</li><li>0.4: экран для ПК</li><li>0.3: категории и еда</li><li>0.2: яйцо, достижения, перерождение</li><li>0.1: первый кликер</li></ul>`;
-function modal(all){$('modal')?.remove();document.body.insertAdjacentHTML('beforeend',`<div id="modal"><div class="box"><div class="art">🎄🦆🎁<b>Новогоднее обновление 1.00</b></div>${NEW}${all?OLD:''}<button class="b" id="ok">Играть</button></div></div>`);$('ok').onclick=()=>{$('modal').remove();s.seen='1.00'}}
+function modal(all){
+ $('modal')?.remove();
+ document.body.insertAdjacentHTML('beforeend',`<div id="modal"><div class="box"><div class="art"><svg viewBox="0 0 360 150" style="width:100%;max-height:140px"><rect width="360" height="150" rx="12" fill="#18396d"/><g fill="#f6c83e"><circle cx="45" cy="35" r="13"/><circle cx="310" cy="42" r="17"/><ellipse cx="70" cy="125" rx="26" ry="9"/><ellipse cx="290" cy="125" rx="27" ry="9"/></g><path d="M95 145Q92 90 132 77Q112 34 154 18Q206 0 225 48Q235 70 216 85Q266 90 267 145Z" fill="#ffd83d" stroke="#101c37" stroke-width="6"/><path d="M213 66Q279 55 289 80Q270 99 216 92Z" fill="#ff922d" stroke="#101c37" stroke-width="5"/><path d="M136 57Q166 42 195 58L216 66L207 83Q169 72 140 79Z" fill="#101827" stroke="#d7a62e" stroke-width="5"/><path d="M112 103L154 88L184 108L218 88L249 106L238 148H119Z" fill="#111827" stroke="#d7a62e" stroke-width="5"/><path d="M130 20Q130 3 165 5Q196 4 197 24" fill="#d92e4b" stroke="#fff" stroke-width="5"/></svg><b>Обновление 1.01</b></div>${NEW}${all?OLD:''}<button class="b" id="ok">Играть</button></div></div>`);
+ $('ok').onclick=()=>{$('modal').remove();s.seen='1.01'};
+}
+$('log').onclick=()=>modal(1);
+if(s.seen!='1.01')modal();
 $('log').onclick=()=>modal(1);
 if(s.seen!='1.00')modal();
 $('gift').onclick=()=>{if(s.gift==day)return toast('Приходи завтра');s.gift=day;const r=500+Math.floor(Math.random()*2000);s.rub+=r;if(winter())s.cane+=10;toast('В подарке '+r+' ₽'+(winter()?' и 10 🍭':''));draw()};
@@ -467,7 +473,7 @@ show(tab);
 </script><style>
 #winterBanner{width:min(1100px,calc(100% - 24px));margin:10px auto 14px;padding:10px 16px;display:flex;align-items:center;gap:12px;border:2px solid #e8c65c;border-radius:15px;background:linear-gradient(105deg,#142c58,#28568d 58%,#18345f);color:#fff4c9;box-shadow:0 4px 16px #071a3b55;position:relative;overflow:hidden}
 #winterBanner:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,#ffffff12 48%,transparent 70%);pointer-events:none}
-.winterBannerMark{font-size:26px;color:#c9eaff}.winterBannerDuck{margin-left:auto;font-size:30px;filter:drop-shadow(0 2px 2px #0006)}
+.winterBannerMark{font-size:26px;color:#c9eaff}#winterBannerClose{margin-left:8px;z-index:2;border:1px solid #ffffff66;border-radius:9px;background:#ffffff18;color:#fff;font-size:23px;line-height:1;padding:3px 9px;cursor:pointer}.winterBannerDuck{margin-left:auto;font-size:30px;filter:drop-shadow(0 2px 2px #0006)}
 #winterBanner b{display:block;font-size:14px;letter-spacing:.7px}.winterBanner small{display:block;margin-top:3px;color:#e3efff;font-size:12px}
 #winterSnow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9000}
 .winterFlake{position:absolute;top:-24px;color:#fff;text-shadow:0 0 5px #bde8ff;font-family:Arial,sans-serif;user-select:none;animation:winterFall linear infinite;opacity:.85}
@@ -479,4 +485,4 @@ show(tab);
 (()=>{const root=document.getElementById('winterSnow');if(!root||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
 for(let i=0;i<34;i++){const f=document.createElement('span');f.className='winterFlake';f.textContent='❄';f.style.left=(Math.random()*100)+'%';f.style.fontSize=(9+Math.random()*13)+'px';f.style.opacity=(.35+Math.random()*.55).toFixed(2);f.style.animationDuration=(9+Math.random()*15)+'s';f.style.animationDelay=(-Math.random()*22)+'s';f.style.setProperty('--drift',(Math.random()*120-60)+'px');root.appendChild(f)}
 })();
-</script></body></html>
+</script><script>(()=>{const b=document.getElementById("winterBanner"),x=document.getElementById("winterBannerClose");if(!b||!x)return;if(localStorage.getItem("dcWinterBannerHidden")==="1")b.hidden=true;x.addEventListener("click",()=>{b.hidden=true;localStorage.setItem("dcWinterBannerHidden","1")})})();</script></body></html>
