@@ -81,7 +81,6 @@ nav{flex-basis:180px}nav button{font-size:16px;padding:14px}
 <script>
 const KEY='duckClicker';
 let s={rub:0,btc:0,clicks:0,lv:{},own:{}},tab='up';
-try{Object.assign(s,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
 const $=id=>document.getElementById(id), L=k=>s.lv[k]||0;
 // id, вкладка, название, описание, валюта, цена, рост цены
 const items=[
@@ -312,7 +311,7 @@ show(tab);
  let cloud=false, busy=false;
  const api=async(path,body)=>{const res=await fetch('/api/'+path,{method:body?'POST':'GET',credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});let data={};try{data=await res.json()}catch{}if(!res.ok)throw new Error(data.detail||'Ошибка сервера');return data};
  const enterLocal=()=>{cloud=false;gate.hidden=true;bar.style.display='none';};
- const enterAccount=async(user)=>{cloud=true;try{const data=await api('save');if(data.save){try{const loaded=JSON.parse(data.save);if(loaded&&typeof loaded==='object'){Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,loaded)}}catch{}}localStorage.setItem('duckClicker',JSON.stringify(s));draw();}catch(e){error.textContent='Не удалось загрузить сохранение: '+e.message;return}gate.hidden=true;bar.style.display='block';bar.textContent='👤 '+user+' ';const out=document.createElement('button');out.textContent='Выйти';out.onclick=async()=>{if(confirm('Выйти из аккаунта?')){try{await api('logout',{});}catch{}location.reload()}};bar.append(out);};
+ const enterAccount=async(user)=>{cloud=true;try{const data=await api('save');if(data.save){try{const loaded=JSON.parse(data.save);if(loaded&&typeof loaded==='object'){Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,loaded)}}catch{}}else{Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,{rub:0,btc:0,clicks:0,lv:{},own:{}})}localStorage.setItem('duckClicker',JSON.stringify(s));draw();}catch(e){error.textContent='Не удалось загрузить сохранение: '+e.message;return}gate.hidden=true;bar.style.display='block';bar.textContent='👤 '+user+' ';const out=document.createElement('button');out.textContent='Выйти';out.onclick=async()=>{if(confirm('Выйти из аккаунта?')){try{await api('logout',{});}catch{}location.reload()}};bar.append(out);};
  form.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;busy=true;error.textContent='Входим…';try{const d=await api('login',{username:login.value,password:pass.value});await enterAccount(d.username)}catch(e){error.textContent=e.message}finally{busy=false}});
  document.getElementById('registerBtn').onclick=async()=>{if(busy)return;if(!form.reportValidity())return;busy=true;error.textContent='Создаём аккаунт…';try{const d=await api('register',{username:login.value,password:pass.value});await enterAccount(d.username)}catch(e){error.textContent=e.message}finally{busy=false}};
  document.getElementById('localBtn').onclick=enterLocal;
