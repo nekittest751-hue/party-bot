@@ -8,6 +8,9 @@ DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DATA_DIR = Path(os.getenv("DATA_DIR", "/tmp/duckclicker"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB = DATA_DIR / "duckclicker.sqlite3"
+IS_RENDER = bool(os.getenv("RENDER_SERVICE_ID") or os.getenv("RENDER"))
+if IS_RENDER and not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL is required on Render. Refusing to use temporary SQLite storage.")
 COOKIE = "duck_session"
 SESSION_DAYS = 365
 app = FastAPI(title="Duck Clicker API")
@@ -92,7 +95,12 @@ class SavePayload(BaseModel):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True}
+    try:
+        with connect() as db:
+            db.execute("SELECT 1").fetchone()
+    except Exception:
+        raise HTTPException(503, "Database unavailable")
+    return {"ok": True, "storage": "postgres" if DATABASE_URL else "sqlite"}
 
 @app.post("/api/register")
 def register(data: Credentials, response: Response):
