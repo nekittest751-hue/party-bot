@@ -1,0 +1,131 @@
+import hashlib, json, os, re, secrets, sqlite3, time
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+DATA_DIR = Path(os.getenv("DATA_DIR", "/var/data"))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB = DATA_DIR / "duckclicker.sqlite3"
+COOKIE = "duck_session"
+SESSION_DAYS = 365
+app = FastAPI(title="Duck Clicker API")
+
+def connect():
+    db = sqlite3.connect(DB, timeout=20)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
+    return db
+
+with connect() as db:
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("""CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL COLLATE NOCASE, password_hash TEXT NOT NULL, created_at INTEGER NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS saves (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, payload TEXT NOT NULL, updated_at INTEGER NOT NULL)""")
+
+def password_hash(password: str, salt: bytes | None = None):
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 310_000)
+    return salt.hex() + ":" + digest.hex()
+
+def verify_password(password, encoded):
+    try:
+        salt_hex, digest_hex = encoded.split(":", 1)
+        actual = password_hash(password, bytes.fromhex(salt_hex)).split(":", 1)[1]
+        return secrets.compare_digest(actual, digest_hex)
+    except Exception:
+        return False
+
+def token_digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+def set_session(response: Response, user_id: int):
+    token = secrets.token_urlsafe(48)
+    expires = int(time.time()) + SESSION_DAYS * 86400
+    with connect() as db:
+        db.execute("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)", (token_digest(token), user_id, expires))
+    response.set_cookie(COOKIE, token, max_age=SESSION_DAYS*86400, httponly=True, secure=os.getenv("COOKIE_SECURE", "1") == "1", samesite="lax", path="/")
+
+def current_user(request: Request):
+    token = request.cookies.get(COOKIE)
+    if not token:
+        return None
+    with connect() as db:
+        return db.execute("SELECT users.id, users.username FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token_hash=? AND sessions.expires_at>?", (token_digest(token), int(time.time()))).fetchone()
+
+class Credentials(BaseModel):
+    username: str = Field(min_length=3, max_length=24)
+    password: str = Field(min_length=8, max_length=128)
+
+class SavePayload(BaseModel):
+    save: str = Field(max_length=1_000_000)
+
+@app.get("/api/health")
+def health():
+    return {"ok": True}
+
+@app.post("/api/register")
+def register(data: Credentials, response: Response):
+    if not re.fullmatch(r"[A-Za-zА-Яа-яЁё0-9_-]{3,24}", data.username):
+        raise HTTPException(400, "Логин: 3–24 символа, буквы, цифры, _ или -")
+    try:
+        with connect() as db:
+            cur = db.execute("INSERT INTO users(username,password_hash,created_at) VALUES(?,?,?)", (data.username, password_hash(data.password), int(time.time())))
+            user_id = cur.lastrowid
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, "Такой логин уже занят")
+    set_session(response, user_id)
+    return {"ok": True, "username": data.username}
+
+@app.post("/api/login")
+def login(data: Credentials, response: Response):
+    with connect() as db:
+        user = db.execute("SELECT id,username,password_hash FROM users WHERE username=? COLLATE NOCASE", (data.username,)).fetchone()
+    if not user or not verify_password(data.password, user["password_hash"]):
+        raise HTTPException(401, "Неверный логин или пароль")
+    set_session(response, user["id"])
+    return {"ok": True, "username": user["username"]}
+
+@app.get("/api/me")
+def me(request: Request):
+    user = current_user(request)
+    if not user:
+        raise HTTPException(401, "Нет активной сессии")
+    return {"ok": True, "username": user["username"]}
+
+@app.get("/api/save")
+def get_save(request: Request):
+    user = current_user(request)
+    if not user:
+        raise HTTPException(401, "Нужно войти в аккаунт")
+    with connect() as db:
+        row = db.execute("SELECT payload FROM saves WHERE user_id=?", (user["id"],)).fetchone()
+    return {"save": row["payload"] if row else None}
+
+@app.post("/api/save")
+def put_save(data: SavePayload, request: Request):
+    user = current_user(request)
+    if not user:
+        raise HTTPException(401, "Нужно войти в аккаунт")
+    try:
+        parsed = json.loads(data.save)
+        if not isinstance(parsed, dict):
+            raise ValueError()
+    except Exception:
+        raise HTTPException(400, "Некорректное сохранение")
+    with connect() as db:
+        db.execute("INSERT INTO saves(user_id,payload,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at", (user["id"], data.save, int(time.time())))
+    return {"ok": True}
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response):
+    token = request.cookies.get(COOKIE)
+    if token:
+        with connect() as db:
+            db.execute("DELETE FROM sessions WHERE token_hash=?", (token_digest(token),))
+    response.delete_cookie(COOKIE, path="/", httponly=True, secure=os.getenv("COOKIE_SECURE", "1") == "1", samesite="lax")
+    return {"ok": True}
+
+@app.get("/")
+def index():
+    return FileResponse("index.html")
