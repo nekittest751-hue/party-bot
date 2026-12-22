@@ -4,6 +4,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DATA_DIR = Path(os.getenv("DATA_DIR", "/tmp/duckclicker"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB = DATA_DIR / "duckclicker.sqlite3"
@@ -11,17 +12,44 @@ COOKIE = "duck_session"
 SESSION_DAYS = 365
 app = FastAPI(title="Duck Clicker API")
 
+class DBConnection:
+    """Small adapter so the same SQL works with SQLite and PostgreSQL."""
+    def __init__(self, raw, postgres=False):
+        self.raw = raw
+        self.postgres = postgres
+    def execute(self, query, params=()):
+        if self.postgres:
+            query = query.replace("?", "%s")
+        return self.raw.execute(query, params)
+    def __enter__(self):
+        self.raw.__enter__()
+        return self
+    def __exit__(self, exc_type, exc, tb):
+        return self.raw.__exit__(exc_type, exc, tb)
+    def close(self):
+        return self.raw.close()
+
 def connect():
-    db = sqlite3.connect(DB, timeout=20)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA foreign_keys=ON")
-    return db
+    if DATABASE_URL:
+        import psycopg
+        from psycopg.rows import dict_row
+        raw = psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10)
+        return DBConnection(raw, postgres=True)
+    raw = sqlite3.connect(DB, timeout=20)
+    raw.row_factory = sqlite3.Row
+    raw.execute("PRAGMA foreign_keys=ON")
+    return DBConnection(raw)
 
 with connect() as db:
-    db.execute("PRAGMA journal_mode=WAL")
-    db.execute("""CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL COLLATE NOCASE, password_hash TEXT NOT NULL, created_at INTEGER NOT NULL)""")
-    db.execute("""CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL)""")
-    db.execute("""CREATE TABLE IF NOT EXISTS saves (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, payload TEXT NOT NULL, updated_at INTEGER NOT NULL)""")
+    if not DATABASE_URL:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("""CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL COLLATE NOCASE, password_hash TEXT NOT NULL, created_at BIGINT NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at BIGINT NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS saves (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, payload TEXT NOT NULL, updated_at BIGINT NOT NULL)""")
+    else:
+        db.execute("""CREATE TABLE IF NOT EXISTS users (id BIGSERIAL PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at BIGINT NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at BIGINT NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS saves (user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, payload TEXT NOT NULL, updated_at BIGINT NOT NULL)""")
 
 def password_hash(password: str, salt: bytes | None = None):
     salt = salt or secrets.token_bytes(16)
@@ -70,8 +98,8 @@ def register(data: Credentials, response: Response):
         raise HTTPException(400, "Логин: 3–24 символа, буквы, цифры, _ или -")
     try:
         with connect() as db:
-            cur = db.execute("INSERT INTO users(username,password_hash,created_at) VALUES(?,?,?)", (data.username, password_hash(data.password), int(time.time())))
-            user_id = cur.lastrowid
+            cur = db.execute("INSERT INTO users(username,password_hash,created_at) VALUES(?,?,?) RETURNING id", (data.username, password_hash(data.password), int(time.time())))
+            user_id = cur.fetchone()["id"]
     except sqlite3.IntegrityError:
         raise HTTPException(409, "Такой логин уже занят")
     set_session(response, user_id)
