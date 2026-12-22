@@ -108,7 +108,7 @@ def register(data: Credentials, response: Response):
 @app.post("/api/login")
 def login(data: Credentials, response: Response):
     with connect() as db:
-        user = db.execute("SELECT id,username,password_hash FROM users WHERE username=? COLLATE NOCASE", (data.username,)).fetchone()
+        user = db.execute("SELECT id,username,password_hash FROM users WHERE lower(username)=lower(?)", (data.username,)).fetchone()
     if not user or not verify_password(data.password, user["password_hash"]):
         raise HTTPException(401, "Неверный логин или пароль")
     set_session(response, user["id"])
