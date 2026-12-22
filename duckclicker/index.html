@@ -2,7 +2,7 @@
 <html lang="ru"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Утиный кликер</title>
+<title>Утиный кликер 1.01</title>
 <meta name="claude:search" content="Мультяшный кликер с уткой. Игрок жмёт на утку, зарабатывает рубли и биткоины, покупает улучшения, одежду и качает автокликер.">
 <link href="https://fonts.googleapis.com/css2?family=Balsamiq+Sans:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -364,5 +364,9 @@ show(tab);
  upd();dcNotify('Обновление 1.01','Обучение, рейтинги и новые уведомления.','✨');
  if(!localStorage.getItem('dcTutorial101'))setTimeout(tut,650);
 })();
+
+
+/* 1.01 release notes */
+(()=>{const log=document.getElementById('log');if(!log)return;log.onclick=()=>{const o=document.createElement('div');o.id='dcOverlay';o.innerHTML='<div id="dcPanel"><h2>🦆 Обновление 1.01</h2><p><b>Новое в игре</b></p><p>📘 Интерактивный туториал при первом запуске и кнопка повторного обучения.</p><p>🔴 Красные индикаторы новых событий и достижений.</p><p>🔔 Красивые уведомления в правом верхнем углу.</p><p>🏆 Таблица лидеров по рублям, биткоинам и перерождениям.</p><p>🎁 Подарок теперь открывается с анимацией и показывает выпавшую награду.</p><hr><p><b>1.00</b> — новогодний режим, снежная погода, трости, новые предметы и события.</p><button class="dcAction" id="dcLogClose">Понятно</button></div>';document.body.append(o);o.querySelector('#dcLogClose').onclick=()=>o.remove();localStorage.setItem('dcUpdate101Seen','1');const dot=document.getElementById('dcMoreDot');if(dot)dot.style.display='none'}})();
 
 </script></body></html>
