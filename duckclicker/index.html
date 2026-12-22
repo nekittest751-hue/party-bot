@@ -332,11 +332,14 @@ show(tab);
  const overlay=html=>{document.getElementById('dcOverlay')?.remove();const o=document.createElement('div');o.id='dcOverlay';o.innerHTML='<div id="dcPanel">'+html+'</div>';document.body.append(o);return o};
  const tut=()=>{
   const tasks=[
-   {title:'Нажми на утку',text:'Начни с главного: нажми на большую утку. Подсветка покажет нужное место.',art:'🦆',target:'#duck',done:()=>s.clicks>=1},
-   {title:'Заработай 25 ₽',text:'Нажимай на утку, пока баланс не достигнет 25 ₽.',art:'💰',target:'#duck',done:()=>s.rub>=25},
-   {title:'Открой магазин',text:'Перейди в магазин, затем купи улучшение «Крепкий клюв».',art:'🛒',target:'nav [data-t="shop"]',done:()=>L('beak')>=1},
-   {title:'Найди раздел «Ещё»',text:'Здесь собраны дополнительные функции и активности.',art:'✨',target:'nav [data-t="more"]',done:()=>tab==='more'},
-   {title:'Посмотри достижения',text:'Открой достижения — здесь отображаются игровые цели.',art:'🏆',target:'nav [data-t="ach"]',done:()=>tab==='ach'}
+   {title:'Нажми на утку',text:'Каждое нажатие приносит рубли. Нажми на большую утку, чтобы начать.',art:'🦆',target:'#duck',done:()=>s.clicks>=1},
+   {title:'Заработай 25 ₽',text:'Нажимай на утку. Первое улучшение «Крепкий клюв» стоит 25 ₽.',art:'💰',target:'#duck',done:()=>s.rub>=25},
+   {title:'Открой «Улучшения»',text:'Здесь находятся улучшения, которые усиливают клики и автоматический доход.',art:'⬆️',target:'nav [data-t="up"]',done:()=>tab==='up'},
+   {title:'Купи «Крепкий клюв»',text:'Найди карточку «Крепкий клюв» и купи её за 25 ₽. Она добавляет +1 ₽ к каждому клику.',art:'🦆',target:'#beak',done:()=>L('beak')>=1},
+   {title:'Посмотри «Автокликер»',text:'В этой категории находятся помощники и улучшения автоматического заработка.',art:'🤖',target:'nav [data-t="auto"]',done:()=>tab==='auto'},
+   {title:'Загляни в «Еду»',text:'Еда даёт временные усиления дохода. Это необязательная категория.',art:'🍰',target:'nav [data-t="food"]',done:()=>tab==='food'},
+   {title:'Посмотри «Магазин»',text:'Здесь находятся предметы оформления, обменник и перерождение. Перерождение сбрасывает рубли и уровни, но даёт постоянный бонус.',art:'🛒',target:'nav [data-t="shop"]',done:()=>tab==='shop'},
+   {title:'Открой «Достижения»',text:'Здесь отображаются игровые цели и твои результаты.',art:'🏆',target:'nav [data-t="ach"]',done:()=>tab==='ach'}
   ];
   let n=0,finished=false,current=null;
   const o=overlay('<div id="dcTutorialArt">🦆</div><h2>Быстрое обучение</h2><h3 id="dcTutTitle"></h3><p id="dcTutText"></p><p id="dcTutCount"></p><div id="dcTutStatus">Выполни действие в игре — шаг засчитается.</div><button class="dcAction alt" id="dcTutSkipStep">Пропустить</button><button class="dcAction alt" id="dcTutExit">Закрыть</button>');
@@ -364,10 +367,9 @@ show(tab);
  s.achNotified=s.achNotified||{};s.achSeen=s.achSeen||{};
  const checkAchievements=()=>{let fresh=false;for(const [name,test] of achievementDefs){if(test()&&!s.achNotified[name]){s.achNotified[name]=1;fresh=true;dcNotify('Новое достижение!',name,'🏆')}}if(fresh){try{localStorage.setItem('duckClicker',JSON.stringify(s))}catch{}}};
  const upd=()=>{const x=document.getElementById('dcMoreDot');if(x)x.style.display=localStorage.getItem('dcUpdate101Seen')?'none':'';const a=document.getElementById('dcAchDot');if(a)a.style.display=achievementDefs.some(([name,test])=>test()&&!s.achSeen[name])?'':'none'};
- const morePanel=document.getElementById('more');
- if(morePanel){
-  const tb=document.createElement('button');tb.className='b';tb.textContent='📘 Обучение';tb.onclick=tut;morePanel.prepend(tb);
-  const lb=document.createElement('button');lb.className='b';lb.textContent='🏆 Таблица лидеров';lb.onclick=leaderboard;morePanel.insertBefore(lb,morePanel.children[1]||null);
+ const tutorialNav=document.querySelector('nav');
+ if(tutorialNav&&!document.getElementById('dcTutorialLaunch')){
+  const tb=document.createElement('button');tb.id='dcTutorialLaunch';tb.textContent='📘 Обучение';tb.onclick=tut;tutorialNav.append(tb);
  }
  async function leaderboard(){
   const o=overlay('<h2>🏆 Таблица лидеров</h2><p>Лучшие игроки Утиного пруда</p><div id="dcRanks">Загружаем рейтинг…</div><button class="dcAction alt" id="dcRankClose">Закрыть</button>');
