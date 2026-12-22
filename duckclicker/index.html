@@ -320,4 +320,49 @@ show(tab);
  setInterval(sync,4000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&cloud){try{fetch('/api/save',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({save:JSON.stringify(s)})})}catch{}}});window.addEventListener('pagehide',()=>{if(cloud){try{fetch('/api/save',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({save:JSON.stringify(s)})})}catch{}}});
  api('me').then(d=>enterAccount(d.username)).catch(()=>{});
 })();
+
+/* ===== Duck Clicker 1.01 ===== */
+(()=> {
+ const st=document.createElement('style');
+ st.textContent="#dcToasts{position:fixed;z-index:1500;right:14px;top:14px;width:min(340px,calc(100vw - 28px));display:flex;flex-direction:column;gap:9px;pointer-events:none}.dcToast{display:flex;gap:10px;align-items:center;padding:12px;background:#fff;color:#23304a;border:2px solid #23304a;border-radius:15px;box-shadow:0 5px 0 #23304a;text-align:left;font:14px 'Balsamiq Sans',cursive;animation:dcIn .25s}.dcToast b,.dcToast small{display:block}.dcToast small{color:#64748b;margin-top:3px}@keyframes dcIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}.dcDot{display:inline-block;width:9px;height:9px;background:#f04438;border-radius:50%;margin-left:5px;vertical-align:middle;box-shadow:0 0 0 2px white;animation:dcPulse 1s infinite}@keyframes dcPulse{50%{transform:scale(1.3)}}#dcOverlay{position:fixed;inset:0;z-index:1400;background:#071326bb;backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;animation:dcFade .2s}#dcPanel{width:min(440px,100%);max-height:88vh;overflow:auto;background:white;color:#23304a;border:3px solid #23304a;border-radius:24px;padding:20px;box-shadow:0 9px 0 #23304a;text-align:center;font-family:'Balsamiq Sans',cursive}#dcPanel h2{margin:4px 0 10px}#dcPanel p{line-height:1.5}.dcAction{border:2px solid #23304a;border-radius:13px;background:#ffd23f;color:#23304a;padding:11px 15px;font:700 15px 'Balsamiq Sans',cursive;cursor:pointer;margin:5px}.dcAction.alt{background:#e8f5ff}.dcStep{display:none}.dcStep.active{display:block}#dcTutorialArt{font-size:55px;margin:10px}#dcGift{font-size:92px;margin:16px auto;line-height:1.2;filter:drop-shadow(0 7px 0 #0002)}#dcGift.dcOpen{animation:dcGiftOpen .8s forwards}@keyframes dcGiftOpen{0%{transform:scale(.7) rotate(-8deg)}35%{transform:scale(1.2) rotate(8deg)}70%{transform:scale(.9)}100%{transform:scale(1.08);filter:drop-shadow(0 0 22px #ffd23f)}}.dcReward{font-size:26px;font-weight:bold;color:#a45a00;animation:dcReward .5s .2s both}@keyframes dcReward{from{opacity:0;transform:translateY(20px) scale(.7)}to{opacity:1;transform:none}}.dcRank{width:100%;border-collapse:collapse;text-align:left;margin:10px 0;font-size:14px}.dcRank th,.dcRank td{padding:9px 7px;border-bottom:1px solid #dbe3ee}.dcRank th{background:#edf6ff}@keyframes dcFade{from{opacity:0}to{opacity:1}}";
+ document.head.append(st);
+ const root=document.createElement('div');root.id='dcToasts';document.body.append(root);
+ window.dcNotify=(title,message,icon='🔔')=>{const el=document.createElement('div');el.className='dcToast';const i=document.createElement('span');i.textContent=icon;i.style.fontSize='25px';const d=document.createElement('div');const b=document.createElement('b');b.textContent=title;const sm=document.createElement('small');sm.textContent=message;d.append(b,sm);el.append(i,d);root.append(el);setTimeout(()=>{el.style.opacity='0';setTimeout(()=>el.remove(),250)},3800)};
+ const overlay=html=>{document.getElementById('dcOverlay')?.remove();const o=document.createElement('div');o.id='dcOverlay';o.innerHTML='<div id="dcPanel">'+html+'</div>';document.body.append(o);return o};
+ const tut=()=>{
+  const o=overlay('<div id="dcTutorialArt">🦆</div><h2>Как играть</h2><div class="dcStep active"><h3>1. Крякай и зарабатывай</h3><p>Нажимай на утку. Каждый клик приносит рубли, каждый 25-й клик — биткоин.</p></div><div class="dcStep"><h3>2. Покупай улучшения</h3><p>Улучшай клюв и нанимай утят-автокликеров, чтобы получать валюту автоматически.</p></div><div class="dcStep"><h3>3. Исследуй магазин</h3><p>Покупай одежду, обменивай валюту, используй еду для временного усиления.</p></div><div class="dcStep"><h3>4. Забирай награды</h3><p>Лови золотые яйца, выполняй задания и открывай ежедневные подарки. Красные точки показывают, где есть новое.</p></div><div class="dcStep"><h3>5. Соревнуйся</h3><p>В разделе «Ещё» есть таблица лидеров по рублям, биткоинам и перерождениям.</p></div><p id="dcTutCount">Шаг 1 из 5</p><button class="dcAction alt" id="dcTutSkip">Пропустить</button><button class="dcAction" id="dcTutNext">Далее</button>');
+  const steps=[...o.querySelectorAll('.dcStep')];let n=0;const paint=()=>{steps.forEach((x,i)=>x.classList.toggle('active',i===n));o.querySelector('#dcTutCount').textContent='Шаг '+(n+1)+' из 5';o.querySelector('#dcTutNext').textContent=n===4?'Начать игру':'Далее'};
+  const done=()=>{localStorage.setItem('dcTutorial101','1');o.remove();dcNotify('Удачной игры!','Основы управления изучены.','🦆')};
+  o.querySelector('#dcTutNext').onclick=()=>{if(n<4){n++;paint()}else done()};o.querySelector('#dcTutSkip').onclick=done;
+ };
+ const nav=document.querySelector('nav'),more=nav?.querySelector('[data-t="more"]');
+ const badge=(btn,id)=>{if(btn&&!document.getElementById(id)){const x=document.createElement('i');x.className='dcDot';x.id=id;btn.append(x)}};
+ badge(more,'dcMoreDot');badge(nav?.querySelector('[data-t="ach"]'),'dcAchDot');
+ const upd=()=>{const x=document.getElementById('dcMoreDot');if(x)x.style.display=localStorage.getItem('dcUpdate101Seen')?'none':'';const a=document.getElementById('dcAchDot');if(a)a.style.display=(s.clicks>0||s.rub>=10000||s.btc>=10)?'':'none'};
+ const morePanel=document.getElementById('more');
+ if(morePanel){
+  const tb=document.createElement('button');tb.className='b';tb.textContent='📘 Обучение';tb.onclick=tut;morePanel.prepend(tb);
+  const lb=document.createElement('button');lb.className='b';lb.textContent='🏆 Таблица лидеров';lb.onclick=leaderboard;morePanel.insertBefore(lb,morePanel.children[1]||null);
+ }
+ async function leaderboard(){
+  const o=overlay('<h2>🏆 Таблица лидеров</h2><p>Лучшие игроки Утиного пруда</p><div id="dcRanks">Загружаем рейтинг…</div><button class="dcAction alt" id="dcRankClose">Закрыть</button>');
+  o.querySelector('#dcRankClose').onclick=()=>o.remove();const area=o.querySelector('#dcRanks');const keys=[['rub','💰 Рубли'],['btc','₿ Биткоины'],['eggs','🥚 Перерождения']];let active='rub',cache={};
+  const paint=()=>{area.innerHTML='<div>'+keys.map(x=>'<button class="dcAction '+(active===x[0]?'':'alt')+'" data-m="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';const rows=cache[active]||[];if(!rows.length){area.insertAdjacentHTML('beforeend','<p>Пока нет игроков в рейтинге. Сохрани прогресс аккаунта, чтобы попасть сюда.</p>');return}const table=document.createElement('table');table.className='dcRank';table.innerHTML='<thead><tr><th>#</th><th>Игрок</th><th>Результат</th></tr></thead>';const body=document.createElement('tbody');rows.forEach((r,i)=>{const tr=document.createElement('tr');[i+1,r.username,active==='rub'?Math.floor(r.score).toLocaleString('ru')+' ₽':active==='btc'?Number(r.score).toFixed(1)+' ₿':Math.floor(r.score)].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td)});body.append(tr)});table.append(body);area.append(table)};
+  area.onclick=e=>{const k=e.target.dataset.m;if(k){active=k;paint()}};
+  try{for(const x of keys){const r=await fetch('/api/leaderboard?metric='+x[0]);if(!r.ok)throw Error('Рейтинг пока недоступен');const d=await r.json();cache[x[0]]=d.entries||[]}paint()}catch(e){area.textContent='Не удалось загрузить рейтинг: '+e.message}
+ }
+ const gift=document.getElementById('gift');
+ if(gift)gift.onclick=()=>{
+  const today=new Date().toDateString();if(s.gift===today){dcNotify('Подарок уже забран','Новый появится завтра.','🎁');return}
+  const rub=500+Math.floor(Math.random()*2000),btc=Math.random()<.28?1:0,cane=(typeof winter==='function'&&winter())?10:0;
+  const o=overlay('<h2>Ежедневный подарок</h2><p>Внутри спрятана награда для твоей утки!</p><div id="dcGift">🎁</div><div id="dcPrize" style="min-height:44px"></div><button class="dcAction" id="dcOpenGift">Открыть подарок</button><button class="dcAction alt" id="dcGiftClose" style="display:none">Забрать награду</button>');
+  o.querySelector('#dcOpenGift').onclick=()=>{const b=o.querySelector('#dcOpenGift');b.disabled=true;o.querySelector('#dcGift').classList.add('dcOpen');o.querySelector('#dcGift').textContent='🎉';s.gift=today;s.rub+=rub;s.btc+=btc;if(cane)s.cane=(s.cane||0)+cane;const rewards=['+'+rub.toLocaleString('ru')+' ₽'];if(btc)rewards.push('+1 ₿');if(cane)rewards.push('+10 🍭');o.querySelector('#dcPrize').innerHTML='<div style="font-size:24px">✨ 🎊 ✨</div><div class="dcReward">'+rewards.join(' · ')+'</div><p>Награда добавлена на баланс!</p>';b.style.display='none';o.querySelector('#dcGiftClose').style.display='inline-block';draw();dcNotify('Подарок открыт!',rewards.join(' · '),'🎁')};
+  o.querySelector('#dcGiftClose').onclick=()=>o.remove();
+ };
+ const oldShow=show;show=function(t){oldShow(t);if(t==='more'){localStorage.setItem('dcUpdate101Seen','1');upd()}};
+ const oldDraw=draw;draw=function(){oldDraw();upd()};
+ upd();dcNotify('Обновление 1.01','Обучение, рейтинги и новые уведомления.','✨');
+ if(!localStorage.getItem('dcTutorial101'))setTimeout(tut,650);
+})();
+
 </script></body></html>
