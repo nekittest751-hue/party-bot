@@ -288,7 +288,7 @@ function modal(all){
 $('log').onclick=()=>modal(1);
 if(s.seen!='1.01')modal();
 $('log').onclick=()=>modal(1);
-if(s.seen!='1.00')modal();
+// Старый повторный показ заставки 1.00 удалён: используется только версия 1.01.
 $('gift').onclick=()=>{if(s.gift==day)return toast('Приходи завтра');s.gift=day;const r=500+Math.floor(Math.random()*2000);s.rub+=r;if(winter())s.cane+=10;toast('В подарке '+r+' ₽'+(winter()?' и 10 🍭':''));draw()};
 const EV={rain:['🌧️','Дождь: удача на бирже ×2',25],snowstorm:['🌨️','Метель: ×1.25',30],coffee:['☕','Кофеин: ×5 за клик',15]};
 let ev=null,next=Date.now()+20000,water=0;
@@ -470,7 +470,36 @@ show(tab);
  };
 })();
 
+
+/* Stabilize the "More" category after all feature extensions are registered. */
+(()=>{
+ const priorShow=show;
+ show=function(t){
+  priorShow(t);
+  const panel=document.getElementById('more');
+  const list=document.getElementById('list');
+  const max=document.getElementById('max');
+  const isMore=t==='more';
+  if(panel){panel.hidden=!isMore;panel.style.display=isMore?'block':'none'}
+  if(list)list.hidden=isMore;
+  if(max)max.hidden=t!=='up'&&t!=='auto';
+  if(isMore){
+   const dot=document.getElementById('dcMoreDot');
+   if(dot)dot.style.display='none';
+   try{localStorage.setItem('dcUpdate101Seen','1')}catch(e){}
+  }
+ };
+ const nav=document.querySelector('nav');
+ if(nav&&!nav.dataset.moreStable){
+  nav.dataset.moreStable='1';
+  nav.addEventListener('click',e=>{
+   const b=e.target.closest('button[data-t]');
+   if(b&&b.dataset.t==='more'){e.preventDefault();show('more')}
+  });
+ }
+})();
 </script><style>
+#winterBanner[hidden]{display:none!important}
 #winterBanner{width:min(1100px,calc(100% - 24px));margin:10px auto 14px;padding:10px 16px;display:flex;align-items:center;gap:12px;border:2px solid #e8c65c;border-radius:15px;background:linear-gradient(105deg,#142c58,#28568d 58%,#18345f);color:#fff4c9;box-shadow:0 4px 16px #071a3b55;position:relative;overflow:hidden}
 #winterBanner:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,#ffffff12 48%,transparent 70%);pointer-events:none}
 .winterBannerMark{font-size:26px;color:#c9eaff}#winterBannerClose{margin-left:8px;z-index:2;border:1px solid #ffffff66;border-radius:9px;background:#ffffff18;color:#fff;font-size:23px;line-height:1;padding:3px 9px;cursor:pointer}.winterBannerDuck{margin-left:auto;font-size:30px;filter:drop-shadow(0 2px 2px #0006)}
