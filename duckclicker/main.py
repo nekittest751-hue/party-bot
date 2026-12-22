@@ -51,6 +51,36 @@ with connect() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at BIGINT NOT NULL)""")
         db.execute("""CREATE TABLE IF NOT EXISTS saves (user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, payload TEXT NOT NULL, updated_at BIGINT NOT NULL)""")
 
+# One-time best-effort migration from the old ephemeral SQLite file to PostgreSQL.
+def migrate_legacy_sqlite():
+    if not DATABASE_URL or not DB.exists():
+        return
+    try:
+        legacy = sqlite3.connect(DB)
+        legacy.row_factory = sqlite3.Row
+        users = legacy.execute("SELECT id, username, password_hash, created_at FROM users").fetchall()
+        sessions = legacy.execute("SELECT token_hash, user_id, expires_at FROM sessions").fetchall()
+        saves = legacy.execute("SELECT user_id, payload, updated_at FROM saves").fetchall()
+        legacy.close()
+        if not (users or sessions or saves):
+            return
+        with connect() as db:
+            for row in users:
+                db.execute("INSERT INTO users(id,username,password_hash,created_at) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING",
+                           (row["id"], row["username"], row["password_hash"], row["created_at"]))
+            for row in sessions:
+                db.execute("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?) ON CONFLICT(token_hash) DO NOTHING",
+                           (row["token_hash"], row["user_id"], row["expires_at"]))
+            for row in saves:
+                db.execute("INSERT INTO saves(user_id,payload,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET payload=EXCLUDED.payload,updated_at=EXCLUDED.updated_at WHERE saves.updated_at < EXCLUDED.updated_at",
+                           (row["user_id"], row["payload"], row["updated_at"]))
+            db.execute("SELECT setval(pg_get_serial_sequence('users','id'), COALESCE((SELECT MAX(id) FROM users), 1), true)")
+    except Exception as exc:
+        print("Legacy SQLite migration skipped:", str(exc))
+
+
+migrate_legacy_sqlite()
+
 def password_hash(password: str, salt: bytes | None = None):
     salt = salt or secrets.token_bytes(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 310_000)
