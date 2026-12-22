@@ -4,7 +4,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-DATA_DIR = Path(os.getenv("DATA_DIR", "/var/data"))
+DATA_DIR = Path(os.getenv("DATA_DIR", "/tmp/duckclicker"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB = DATA_DIR / "duckclicker.sqlite3"
 COOKIE = "duck_session"
