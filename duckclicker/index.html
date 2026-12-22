@@ -58,8 +58,6 @@ nav{flex-basis:180px}nav button{font-size:16px;padding:14px}
 <div id="authGate"><div id="authCard"><h1>🦆 Утиный кликер</h1><p>Войди, чтобы сохранить прогресс в аккаунте</p><form id="authForm"><input id="authLogin" autocomplete="username" minlength="3" maxlength="24" placeholder="Логин" required pattern="[A-Za-zА-Яа-яЁё0-9_-]+"><input id="authPassword" type="password" autocomplete="current-password" minlength="8" maxlength="128" placeholder="Пароль (от 8 символов)" required><button id="loginBtn" type="submit">Войти</button><button id="registerBtn" type="button" class="secondary">Зарегистрироваться</button></form>
 <div id="authDivider">ИЛИ</div><button id="localBtn" class="secondary">🦆 Играть локально</button><div id="authError" role="status"></div></div></div>
 <div id="accountBar"></div>
-<div id="winterBanner" role="status"><span class="winterBannerMark">❄</span><div><b>ЗИМНИЙ СЕЗОН ПРОДЛЁН!</b><small>Праздничные трости и зимние награды доступны до 2 февраля 2027</small></div><span class="winterBannerDuck" aria-hidden="true">🦆</span><button id="winterBannerClose" type="button" aria-label="Скрыть баннер">×</button></div>
-<div id="winterSnow" aria-hidden="true"></div>
 <main>
 <div class="box wallet"><span id="rub"></span><span id="btc"></span></div>
 <p id="info"></p>
@@ -83,6 +81,7 @@ nav{flex-basis:180px}nav button{font-size:16px;padding:14px}
 <script>
 const KEY='duckClicker';
 let s={rub:0,btc:0,clicks:0,lv:{},own:{}},tab='up';
+try{Object.assign(s,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
 const $=id=>document.getElementById(id), L=k=>s.lv[k]||0;
 // id, вкладка, название, описание, валюта, цена, рост цены
 const items=[
@@ -278,17 +277,11 @@ body.tree #pond::after{content:'🎄'}
 #modal>div{max-width:420px;width:100%;max-height:85%;overflow:auto;padding:12px;text-align:left;animation:pop .35s}
 .art{background:linear-gradient(#0b1b4d,#4d86d9);border-radius:12px;text-align:center;font-size:52px;padding:14px;color:#fff}.art b{display:block;font-size:22px}
 </style>`);
-const NEW=`<h3>Релиз 1.01 — игровые улучшения</h3><ul><li>Интерактивный туториал из 5 шагов с автоматической проверкой действий.</li><li>Красные индикаторы новых событий и непросмотренных достижений.</li><li>Уведомления в правом верхнем углу.</li><li>Таблица лидеров: рубли, BTC и перерождения.</li><li>Анимированное открытие ежедневного подарка.</li><li>Исправлена изоляция локального прогресса новых аккаунтов.</li><li>Зимний сезон продлён до 2 февраля 2027 года.</li></ul>`;
+const NEW=`<h3>Релиз 1.00</h3><ul><li>Новая еда, включая чипсы со вкусом гуся</li><li>Список всех обновлений в «Ещё»</li><li>Новые анимации</li><li>Трости до 14 января: +1 за каждый 10-й клик</li><li>Метель: ×1.25 ₽ и ₿, но утке страшно</li><li>Дождь: биржа растёт, но может затопить</li><li>Кофеин: ×5 ₽ и ₿ за клик</li><li>Цены стали выше</li><li>Подарок дня</li></ul>`;
 const OLD=`<h3>Раньше</h3><ul><li>0.6: новогодний режим и снег</li><li>0.5: уровни, пруд, задания, биржа, гусь-босс</li><li>0.4: экран для ПК</li><li>0.3: категории и еда</li><li>0.2: яйцо, достижения, перерождение</li><li>0.1: первый кликер</li></ul>`;
-function modal(all){
- $('modal')?.remove();
- document.body.insertAdjacentHTML('beforeend',`<div id="modal"><div class="box"><div class="art"><svg viewBox="0 0 360 150" style="width:100%;max-height:140px"><rect width="360" height="150" rx="12" fill="#18396d"/><g fill="#f6c83e"><circle cx="45" cy="35" r="13"/><circle cx="310" cy="42" r="17"/><ellipse cx="70" cy="125" rx="26" ry="9"/><ellipse cx="290" cy="125" rx="27" ry="9"/></g><path d="M95 145Q92 90 132 77Q112 34 154 18Q206 0 225 48Q235 70 216 85Q266 90 267 145Z" fill="#ffd83d" stroke="#101c37" stroke-width="6"/><path d="M213 66Q279 55 289 80Q270 99 216 92Z" fill="#ff922d" stroke="#101c37" stroke-width="5"/><path d="M136 57Q166 42 195 58L216 66L207 83Q169 72 140 79Z" fill="#101827" stroke="#d7a62e" stroke-width="5"/><path d="M112 103L154 88L184 108L218 88L249 106L238 148H119Z" fill="#111827" stroke="#d7a62e" stroke-width="5"/><path d="M130 20Q130 3 165 5Q196 4 197 24" fill="#d92e4b" stroke="#fff" stroke-width="5"/></svg><b>Обновление 1.01</b></div>${NEW}${all?OLD:''}<button class="b" id="ok">Играть</button></div></div>`);
- $('ok').onclick=()=>{$('modal').remove();s.seen='1.01'};
-}
+function modal(all){$('modal')?.remove();document.body.insertAdjacentHTML('beforeend',`<div id="modal"><div class="box"><div class="art">🎄🦆🎁<b>Новогоднее обновление 1.00</b></div>${NEW}${all?OLD:''}<button class="b" id="ok">Играть</button></div></div>`);$('ok').onclick=()=>{$('modal').remove();s.seen='1.00'}}
 $('log').onclick=()=>modal(1);
-if(s.seen!='1.01')modal();
-$('log').onclick=()=>modal(1);
-// Старый повторный показ заставки 1.00 удалён: используется только версия 1.01.
+if(s.seen!='1.00')modal();
 $('gift').onclick=()=>{if(s.gift==day)return toast('Приходи завтра');s.gift=day;const r=500+Math.floor(Math.random()*2000);s.rub+=r;if(winter())s.cane+=10;toast('В подарке '+r+' ₽'+(winter()?' и 10 🍭':''));draw()};
 const EV={rain:['🌧️','Дождь: удача на бирже ×2',25],snowstorm:['🌨️','Метель: ×1.25',30],coffee:['☕','Кофеин: ×5 за клик',15]};
 let ev=null,next=Date.now()+20000,water=0;
@@ -318,8 +311,8 @@ show(tab);
  const gate=document.getElementById('authGate'), form=document.getElementById('authForm'), login=document.getElementById('authLogin'), pass=document.getElementById('authPassword'), error=document.getElementById('authError'), bar=document.getElementById('accountBar');
  let cloud=false, busy=false;
  const api=async(path,body)=>{const res=await fetch('/api/'+path,{method:body?'POST':'GET',credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});let data={};try{data=await res.json()}catch{}if(!res.ok)throw new Error(data.detail||'Ошибка сервера');return data};
- const enterLocal=()=>{cloud=false;gate.hidden=true;bar.style.display='none';window.dispatchEvent(new Event('duck-auth-ready'));};
- const enterAccount=async(user)=>{cloud=true;try{const data=await api('save');if(data.save){try{const loaded=typeof data.save==='string'?JSON.parse(data.save):data.save;if(!loaded||typeof loaded!=='object'||Array.isArray(loaded))throw new Error('Формат сохранения повреждён');const defaults={rub:0,btc:0,clicks:0,lv:{},own:{},eggs:0,cane:0,achSeen:{},achNotified:{},got:{}};Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,defaults,loaded);for(const key of ['lv','own','achSeen','achNotified','got'])if(!s[key]||typeof s[key]!=='object'||Array.isArray(s[key]))s[key]={};for(const key of ['rub','btc','clicks','eggs','cane'])if(!Number.isFinite(Number(s[key])))s[key]=defaults[key];s.rub=Number(s.rub);s.btc=Number(s.btc);s.clicks=Number(s.clicks);s.eggs=Number(s.eggs);s.cane=Number(s.cane);}catch{}}else{Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,{rub:0,btc:0,clicks:0,lv:{},own:{}})}localStorage.setItem('duckClicker',JSON.stringify(s));draw();}catch(e){error.textContent='Не удалось загрузить сохранение: '+e.message;return}gate.hidden=true;window.dispatchEvent(new Event('duck-auth-ready'));bar.style.display='block';bar.textContent='👤 '+user+' ';const out=document.createElement('button');out.textContent='Выйти';out.onclick=async()=>{if(confirm('Выйти из аккаунта?')){try{await api('logout',{});}catch{}location.reload()}};bar.append(out);};
+ const enterLocal=()=>{cloud=false;gate.hidden=true;bar.style.display='none';};
+ const enterAccount=async(user)=>{cloud=true;try{const data=await api('save');if(data.save){try{const loaded=JSON.parse(data.save);if(loaded&&typeof loaded==='object'){Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,loaded)}}catch{}}localStorage.setItem('duckClicker',JSON.stringify(s));draw();}catch(e){error.textContent='Не удалось загрузить сохранение: '+e.message;return}gate.hidden=true;bar.style.display='block';bar.textContent='👤 '+user+' ';const out=document.createElement('button');out.textContent='Выйти';out.onclick=async()=>{if(confirm('Выйти из аккаунта?')){try{await api('logout',{});}catch{}location.reload()}};bar.append(out);};
  form.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;busy=true;error.textContent='Входим…';try{const d=await api('login',{username:login.value,password:pass.value});await enterAccount(d.username)}catch(e){error.textContent=e.message}finally{busy=false}});
  document.getElementById('registerBtn').onclick=async()=>{if(busy)return;if(!form.reportValidity())return;busy=true;error.textContent='Создаём аккаунт…';try{const d=await api('register',{username:login.value,password:pass.value});await enterAccount(d.username)}catch(e){error.textContent=e.message}finally{busy=false}};
  document.getElementById('localBtn').onclick=enterLocal;
@@ -361,21 +354,6 @@ show(tab);
   cleanup.observe(document.body,{childList:true,subtree:true});
   paint();
  };
- window.dcStartTutorial=()=>{if(!document.getElementById('authGate')?.hidden)return;document.getElementById('dcOverlay')?.remove();tut()};
- const launchTutorial=()=>{if(document.getElementById('authGate')?.hidden&&!localStorage.getItem('dcTutorial101')&&!document.getElementById('dcOverlay'))setTimeout(()=>{if(document.getElementById('authGate')?.hidden&&!localStorage.getItem('dcTutorial101')&&!document.getElementById('dcOverlay'))tut()},350)};
- window.addEventListener('duck-auth-ready',launchTutorial);
- const launchWatch=new MutationObserver(launchTutorial);
- const gateForTutorial=document.getElementById('authGate');
- if(gateForTutorial)launchWatch.observe(gateForTutorial,{attributes:true,attributeFilter:['hidden']});
- setTimeout(launchTutorial,500);
- const morePanel=document.getElementById('more');
- if(morePanel&&!document.getElementById('dcStartTutorialBtn')){
-  const tutorialButton=document.createElement('button');
-  tutorialButton.id='dcStartTutorialBtn';tutorialButton.className='b';
-  tutorialButton.textContent='📘 Запустить обучение';
-  tutorialButton.addEventListener('click',()=>window.dcStartTutorial());
-  morePanel.insertBefore(tutorialButton,morePanel.firstChild);
- }
  const nav=document.querySelector('nav'),more=nav?.querySelector('[data-t="more"]');
  const badge=(btn,id)=>{if(btn&&!document.getElementById(id)){const x=document.createElement('i');x.className='dcDot';x.id=id;btn.append(x)}};
  badge(more,'dcMoreDot');badge(nav?.querySelector('[data-t="ach"]'),'dcAchDot');
@@ -413,120 +391,22 @@ show(tab);
 })();
 
 
-/* Карточки обновлений — возвращён прежний формат с иллюстрацией и описанием */
-(()=>{
- const log=document.getElementById('log');if(!log)return;
- log.onclick=()=>{
-  document.getElementById('dcOverlay')?.remove();
-  const o=document.createElement('div');o.id='dcOverlay';
-  o.innerHTML=`
-   <div id="dcPanel" class="dcReleasePanel">
-    <div class="dcReleaseHero">
-     <svg viewBox="0 0 640 260" role="img" aria-label="Богатая мультяшная утка в чёрном костюме с золотыми монетами">
-      <defs><linearGradient id="dcSky" x2="0" y2="1"><stop stop-color="#10234d"/><stop offset="1" stop-color="#315d9a"/></linearGradient><linearGradient id="dcGold" x2="0" y2="1"><stop stop-color="#fff2a6"/><stop offset=".45" stop-color="#ffc629"/><stop offset="1" stop-color="#b87508"/></linearGradient><linearGradient id="dcSuit" x2="1" y2="1"><stop stop-color="#343b50"/><stop offset="1" stop-color="#080d1b"/></linearGradient></defs>
-      <rect width="640" height="260" rx="18" fill="url(#dcSky)"/><circle cx="520" cy="48" r="35" fill="#ffd96a" opacity=".18"/>
-      <g fill="url(#dcGold)" stroke="#ffe69a" stroke-width="3"><ellipse cx="90" cy="185" rx="30" ry="11" transform="rotate(-25 90 185)"/><ellipse cx="535" cy="80" rx="25" ry="10" transform="rotate(25 535 80)"/><ellipse cx="470" cy="215" rx="31" ry="11"/><ellipse cx="150" cy="70" rx="21" ry="8"/></g>
-      <g fill="#e8f4ff" opacity=".7"><path d="M80 35l4 10 10 4-10 4-4 10-4-10-10-4 10-4Z"/><path d="M565 145l4 10 10 4-10 4-4 10-4-10-10-4 10-4Z"/></g>
-      <path d="M180 220Q170 170 215 150L250 130Q225 92 250 57Q280 16 337 37Q390 55 378 115Q370 139 350 153Q420 160 435 215Z" fill="#ffd83d" stroke="#172747" stroke-width="8"/>
-      <path d="M362 98Q430 82 456 110Q440 135 365 128Z" fill="#ff922d" stroke="#172747" stroke-width="7"/>
-      <path d="M250 80Q275 58 310 76L345 86Q365 68 386 88L374 112Q340 100 314 111L267 105Z" fill="#101827" stroke="#d7a62e" stroke-width="7"/><path d="M282 105Q320 124 360 105" fill="none" stroke="#d7a62e" stroke-width="6"/>
-      <path d="M225 153L278 135L322 162L365 135L412 160L390 247H230Z" fill="url(#dcSuit)" stroke="#e7b83f" stroke-width="6"/>
-      <path d="M310 143L330 143L344 214L320 230L296 214Z" fill="#f4f0e5"/><path d="M320 146L340 170L320 188L300 170Z" fill="#171c2a"/>
-      <path d="M275 155Q320 190 365 155" fill="none" stroke="url(#dcGold)" stroke-width="9" stroke-linecap="round"/>
-      <path d="M410 176Q465 150 493 178L515 235Q475 250 425 230Z" fill="url(#dcGold)" stroke="#ffe69a" stroke-width="5"/><path d="M425 178Q462 195 493 178" fill="none" stroke="#fff0a0" stroke-width="5"/>
-      <g fill="url(#dcGold)" stroke="#ffe69a" stroke-width="3"><circle cx="475" cy="50" r="17"/><circle cx="125" cy="130" r="13"/><circle cx="550" cy="205" r="15"/></g>
-      <path d="M245 42Q245 13 287 17Q329 16 330 47" fill="#d92e4b" stroke="#fff" stroke-width="7"/><circle cx="330" cy="24" r="12" fill="#fff"/>
-     </svg>
-     <div class="dcReleaseHeroText"><span>УТКА ПРИ ДЕНЬГАХ</span><h2>Утиный кликер</h2><p>Новая богатая утка, игровые улучшения и зимний сезон до 2 февраля.</p></div>
-    </div>
-    <div class="dcReleaseLatest"><div class="dcReleaseTop"><span class="dcReleaseVersion">ВЕРСИЯ 1.02</span><span class="dcReleaseDate">22 декабря 2026</span></div>
-     <h3>Зима остаётся с нами!</h3><p>Продлили новогоднее событие: сезонные трости и зимние предметы будут доступны до 2 февраля 2027 года включительно. Можно спокойно собирать валюту и украшать свою утку.</p>
-     <div class="dcReleaseFeatures"><div><b>❄️ Дольше праздник</b><small>Зимний сезон продлён до 2 февраля.</small></div><div><b>🍭 Сезонные трости</b><small>Время накопить праздничную валюту.</small></div><div><b>🎁 Зимний магазин</b><small>Сезонные предметы остаются доступны.</small></div></div>
-    </div>
-    <div class="dcReleaseCard"><div class="dcReleaseTop"><span class="dcReleaseVersion">ВЕРСИЯ 1.01</span><span class="dcReleaseDate">22 декабря 2026</span></div><h3>Игра стала понятнее и живее</h3><p>Добавили интерактивное обучение: оно показывает действия прямо во время игры. Теперь проще разобраться с улучшениями, магазином и достижениями.</p><ul><li>📘 Интерактивное обучение из 5 шагов: клик по утке, первые 25 ₽, покупка «Крепкого клюва», раздел «Ещё» и достижения. Действия проверяются автоматически; шаг можно пропустить или выйти.</li><li>🔴 Красные точки у «Ещё» и «Достижений» показывают новые события и непросмотренные достижения.</li><li>🔔 Уведомления появляются сверху справа: о новых достижениях, наградах и событиях.</li><li>🏆 Таблица лидеров с тремя рейтингами: рубли, биткоины и перерождения. Показывает до 50 игроков.</li><li>🎁 Ежедневный подарок открывается с анимацией: содержимое раскрывается отдельно, награда начисляется на баланс.</li></ul></div>
-    <div class="dcReleaseCard"><div class="dcReleaseTop"><span class="dcReleaseVersion">ВЕРСИЯ 1.00</span><span class="dcReleaseDate">Декабрь 2026</span></div><h3>Большое новогоднее обновление</h3><p>Кликер преобразился к зиме: снег, сезонная валюта, праздничные предметы и события добавили новые способы развивать свою утку.</p><ul><li>🎄 Новогодний режим и снежная погода.</li><li>🍭 Сезонные трости и отдельная категория предметов.</li><li>🌨️ Метель, дождь и кофеин — события с разными эффектами.</li><li>🍟 Новая еда, включая чипсы со вкусом гуся.</li><li>🎁 Ежедневный подарок и новые анимации.</li></ul></div>
-    <details class="dcReleaseOld"><summary>Предыдущие обновления · 0.1–0.6</summary><div><p><b>0.6</b> — новогодний режим и снег.</p><p><b>0.5</b> — уровни, пруд, задания, биржа и гусь-босс.</p><p><b>0.4</b> — адаптация интерфейса для компьютеров.</p><p><b>0.3</b> — категории улучшений и еда.</p><p><b>0.2</b> — золотое яйцо, достижения и перерождение.</p><p><b>0.1</b> — первая версия кликера.</p></div></details>
-    <button class="dcAction" id="dcReleaseClose">Понятно, играть!</button>
-   </div>`;
-  document.head.insertAdjacentHTML('beforeend',`<style>
-   #dcOverlay:has(.dcReleasePanel){align-items:center!important;padding:12px!important;background:#071326cc!important}
-   #dcReleasePanel{}
-   .dcReleasePanel{width:min(590px,100%)!important;max-height:88vh!important;overflow:auto!important;margin:0!important;padding:14px!important;text-align:left!important;border-radius:22px!important}
-   .dcReleaseHero{position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px;background:#18396d;color:#fff}
-   .dcReleaseHero svg{display:block;width:100%;height:auto;max-height:210px;object-fit:cover}
-   .dcReleaseHeroText{padding:10px 14px 14px;background:linear-gradient(90deg,#172e5c,#315d9a)}
-   .dcReleaseHeroText span{font-size:10px;letter-spacing:2px;color:#c5e5ff;font-weight:bold}
-   .dcReleaseHeroText h2{color:#fff;margin:3px 0;font-size:23px}
-   .dcReleaseHeroText p{color:#e4f2ff;margin:0;font-size:13px}
-   .dcReleaseLatest,.dcReleaseCard{padding:14px;margin:10px 0;border:2px solid #e3eaf5;border-radius:16px;background:#fbfdff}
-   .dcReleaseLatest{border-color:#f2c94c;background:linear-gradient(145deg,#fffdf1,#fff)}
-   .dcReleaseTop{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
-   .dcReleaseVersion{font-size:11px;font-weight:900;letter-spacing:1px;color:#294c83;background:#e8f1ff;padding:5px 9px;border-radius:20px}
-   .dcReleaseLatest .dcReleaseVersion{background:#ffedab;color:#79520a}
-   .dcReleaseDate{font-size:11px;color:#718096}
-   .dcReleasePanel h3{font-size:18px;margin:10px 0 5px;color:#243b60}
-   .dcReleasePanel p{font-size:13px;line-height:1.5;color:#46566f;margin:6px 0}
-   .dcReleasePanel ul{padding-left:20px;margin:8px 0 0;color:#34445f}
-   .dcReleasePanel li{font-size:12px;line-height:1.5;margin:5px 0}
-   .dcReleaseFeatures{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:12px}
-   .dcReleaseFeatures>div{background:#fff;border:1px solid #f1dfaa;border-radius:11px;padding:8px}
-   .dcReleaseFeatures b,.dcReleaseFeatures small{display:block;font-size:11px}
-   .dcReleaseFeatures small{color:#69778d;line-height:1.3;margin-top:4px}
-   .dcReleaseOld{border:1px solid #e0e7f0;border-radius:13px;padding:11px;margin:10px 0}
-   .dcReleaseOld summary{font-weight:bold;font-size:13px;color:#344b70;cursor:pointer}
-   .dcReleaseOld>div{padding-top:7px}
-   .dcReleaseOld p{margin:4px 0}
-   @media(max-width:430px){.dcReleaseFeatures{grid-template-columns:1fr}.dcReleasePanel{padding:10px!important}.dcReleaseHeroText h2{font-size:20px}}
-  </style>`);
-  document.body.append(o);
-  o.querySelector('#dcReleaseClose').onclick=()=>o.remove();
-  localStorage.setItem('dcUpdate101Seen','1');
-  const dot=document.getElementById('dcMoreDot');if(dot)dot.style.display='none';
- };
-})();
+/* Таблица истории обновлений */
+(()=>{const log=document.getElementById('log');if(!log)return;log.onclick=()=>{
+ const o=document.createElement('div');o.id='dcOverlay';
+ o.innerHTML='<div id="dcPanel" class="dcUpdatePanel"><h2>📜 История обновлений</h2><p>Все изменения Утиного кликера</p><div class="dcUpdateScroll"><table class="dcUpdates"><thead><tr><th>Версия</th><th>Дата</th><th>Изменения</th></tr></thead><tbody>'+
+ '<tr><td><b>1.02</b></td><td>22.12.2026</td><td>Новогодний режим, сезонные трости и зимние предметы доступны до 2 февраля 2027 года.</td></tr>'+
+ '<tr><td><b>1.01</b></td><td>22.12.2026</td><td>Практический туториал, уведомления о достижениях, красные индикаторы, таблица лидеров и анимированный подарок.</td></tr>'+
+ '<tr><td><b>1.00</b></td><td>Декабрь 2026</td><td>Новогодний режим, снег, сезонная валюта, события, новые предметы и ежедневный подарок.</td></tr>'+
+ '<tr><td><b>0.6</b></td><td>Ранее</td><td>Новогодний режим и снежная погода.</td></tr>'+
+ '<tr><td><b>0.5</b></td><td>Ранее</td><td>Уровни, пруд, задания, биржа и гусь-босс.</td></tr>'+
+ '<tr><td><b>0.4</b></td><td>Ранее</td><td>Адаптация интерфейса для компьютеров.</td></tr>'+
+ '<tr><td><b>0.3</b></td><td>Ранее</td><td>Категории улучшений и еда.</td></tr>'+
+ '<tr><td><b>0.2</b></td><td>Ранее</td><td>Золотое яйцо, достижения и перерождение.</td></tr>'+
+ '<tr><td><b>0.1</b></td><td>Ранее</td><td>Первая версия кликера.</td></tr>'+
+ '</tbody></table></div><button class="dcAction" id="dcLogClose">Закрыть</button></div>';
+ document.head.insertAdjacentHTML('beforeend','<style>.dcUpdatePanel{max-width:720px!important;width:100%;text-align:left}.dcUpdatePanel h2,.dcUpdatePanel>p{text-align:center}.dcUpdateScroll{max-height:58vh;overflow:auto;border:1px solid #d5dbea;border-radius:12px}.dcUpdates{width:100%;border-collapse:collapse;font-size:13px;background:#fff;color:#23304a}.dcUpdates th,.dcUpdates td{padding:10px 8px;border-bottom:1px solid #dce3ef;text-align:left;vertical-align:top}.dcUpdates th{position:sticky;top:0;background:#eaf2ff;z-index:1}.dcUpdates td:first-child{white-space:nowrap}.dcUpdates tr:nth-child(even){background:#f6f9ff}@media(max-width:420px){.dcUpdates{font-size:11px}.dcUpdates th,.dcUpdates td{padding:7px 5px}}</style>');
+ document.body.append(o);o.querySelector('#dcLogClose').onclick=()=>o.remove();localStorage.setItem('dcUpdate101Seen','1');const dot=document.getElementById('dcMoreDot');if(dot)dot.style.display='none';
+}})();
 
-
-/* Stabilize the "More" category after all feature extensions are registered. */
-(()=>{
- const priorShow=show;
- show=function(t){
-  priorShow(t);
-  const panel=document.getElementById('more');
-  const list=document.getElementById('list');
-  const max=document.getElementById('max');
-  const isMore=t==='more';
-  if(panel){panel.hidden=!isMore;panel.style.display=isMore?'block':'none'}
-  if(list)list.hidden=isMore;
-  if(max)max.hidden=t!=='up'&&t!=='auto';
-  if(isMore){
-   const dot=document.getElementById('dcMoreDot');
-   if(dot)dot.style.display='none';
-   try{localStorage.setItem('dcUpdate101Seen','1')}catch(e){}
-  }
- };
- const nav=document.querySelector('nav');
- if(nav&&!nav.dataset.moreStable){
-  nav.dataset.moreStable='1';
-  nav.addEventListener('click',e=>{
-   const b=e.target.closest('button[data-t]');
-   if(b&&b.dataset.t==='more'){e.preventDefault();show('more')}
-  });
- }
-})();
-</script><style>
-#winterBanner[hidden]{display:none!important}
-#winterBanner{width:min(1100px,calc(100% - 24px));margin:10px auto 14px;padding:10px 16px;display:flex;align-items:center;gap:12px;border:2px solid #e8c65c;border-radius:15px;background:linear-gradient(105deg,#142c58,#28568d 58%,#18345f);color:#fff4c9;box-shadow:0 4px 16px #071a3b55;position:relative;overflow:hidden}
-#winterBanner:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,#ffffff12 48%,transparent 70%);pointer-events:none}
-.winterBannerMark{font-size:26px;color:#c9eaff}#winterBannerClose{margin-left:8px;z-index:2;border:1px solid #ffffff66;border-radius:9px;background:#ffffff18;color:#fff;font-size:23px;line-height:1;padding:3px 9px;cursor:pointer}.winterBannerDuck{margin-left:auto;font-size:30px;filter:drop-shadow(0 2px 2px #0006)}
-#winterBanner b{display:block;font-size:14px;letter-spacing:.7px}.winterBanner small{display:block;margin-top:3px;color:#e3efff;font-size:12px}
-#winterSnow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9000}
-.winterFlake{position:absolute;top:-24px;color:#fff;text-shadow:0 0 5px #bde8ff;font-family:Arial,sans-serif;user-select:none;animation:winterFall linear infinite;opacity:.85}
-@keyframes winterFall{0%{transform:translate3d(0,-5vh,0) rotate(0)}100%{transform:translate3d(var(--drift),110vh,0) rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.winterFlake{animation:none;display:none}}
-@media(max-width:520px){#winterBanner{margin:8px auto;padding:9px 11px}.winterBanner b{font-size:12px}.winterBanner small{font-size:10px}.winterBannerDuck{font-size:24px}}
-</style>
-<script>
-(()=>{const root=document.getElementById('winterSnow');if(!root||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-for(let i=0;i<34;i++){const f=document.createElement('span');f.className='winterFlake';f.textContent='❄';f.style.left=(Math.random()*100)+'%';f.style.fontSize=(9+Math.random()*13)+'px';f.style.opacity=(.35+Math.random()*.55).toFixed(2);f.style.animationDuration=(9+Math.random()*15)+'s';f.style.animationDelay=(-Math.random()*22)+'s';f.style.setProperty('--drift',(Math.random()*120-60)+'px');root.appendChild(f)}
-})();
-</script><script>(()=>{const b=document.getElementById("winterBanner"),x=document.getElementById("winterBannerClose");if(!b||!x)return;if(localStorage.getItem("dcWinterBannerHidden")==="1")b.hidden=true;x.addEventListener("click",()=>{b.hidden=true;localStorage.setItem("dcWinterBannerHidden","1")})})();</script></body></html>
+</script></body></html>
