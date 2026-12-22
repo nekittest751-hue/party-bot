@@ -126,6 +126,26 @@ def logout(request: Request, response: Response):
     response.delete_cookie(COOKIE, path="/", httponly=True, secure=os.getenv("COOKIE_SECURE", "1") == "1", samesite="lax")
     return {"ok": True}
 
+@app.get("/api/leaderboard")
+def leaderboard(metric: str = "rub"):
+    if metric not in {"rub", "btc", "eggs"}:
+        raise HTTPException(400, "Неизвестный тип рейтинга")
+    entries = []
+    with connect() as db:
+        rows = db.execute("SELECT users.username, saves.payload FROM saves JOIN users ON users.id=saves.user_id").fetchall()
+    for row in rows:
+        try:
+            save = json.loads(row["payload"])
+            score = float(save.get(metric, 0) or 0)
+            if score < 0:
+                continue
+            entries.append({"username": row["username"], "score": score})
+        except (ValueError, TypeError, json.JSONDecodeError):
+            continue
+    entries.sort(key=lambda item: item["score"], reverse=True)
+    return {"metric": metric, "entries": entries[:50]}
+
+
 @app.get("/")
 def index():
     return FileResponse("index.html")
